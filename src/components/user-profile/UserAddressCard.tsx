@@ -69,6 +69,8 @@ export default function UserAddressCard() {
 
       setProfile(updated);
       closeModal();
+      // Notify header to refresh user data
+      window.dispatchEvent(new CustomEvent("profileUpdated"));
       alert("Address information updated successfully!");
     } catch (err: any) {
       alert("Failed to update address: " + (err.message || err));

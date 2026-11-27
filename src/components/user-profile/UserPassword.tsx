@@ -104,6 +104,8 @@ export default function UserPassword() {
 
       setProfile(updated);
       closeModal();
+      // Notify header to refresh user data
+      window.dispatchEvent(new CustomEvent("profileUpdated"));
       alert("Password updated successfully!");
     } catch (err: any) {
       setErrorMessage("Failed to update password: " + (err.message || err));

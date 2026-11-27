@@ -95,6 +95,8 @@ export default function UserMetaCard() {
 
       setProfile(updated);
       closeModal();
+      // Notify header to refresh user data
+      window.dispatchEvent(new CustomEvent("profileUpdated"));
       alert("Profile updated successfully!");
     } catch (err: any) {
       alert("Failed to update profile: " + (err.message || err));

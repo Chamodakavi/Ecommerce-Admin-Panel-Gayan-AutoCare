@@ -73,6 +73,8 @@ export default function UserInfoCard() {
 
       setProfile(updated);
       closeModal();
+      // Notify header to refresh user data
+      window.dispatchEvent(new CustomEvent("profileUpdated"));
       alert("Personal information updated successfully!");
     } catch (err: any) {
       alert("Failed to update info: " + (err.message || err));

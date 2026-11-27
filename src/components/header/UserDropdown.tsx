@@ -3,67 +3,67 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { Dropdown } from "../ui/dropdown/Dropdown";
 import { DropdownItem } from "../ui/dropdown/DropdownItem";
-import { getOwnerProfile } from "@/functions/profile";
+import { getOwnerProfile, OwnerProfile } from "@/functions/profile";
 import { ChevronDown, User, Settings, HelpCircle, LogOut } from "lucide-react";
 
-interface SessionUser {
-  id?: string;
-  first_name?: string;
-  last_name?: string;
-  display_name?: string;
-  email?: string;
-  role?: string;
-  account_type?: "owner" | "coworker";
+interface UserProfile {
+  id: string;
+  first_name: string;
+  last_name: string;
+  display_name: string;
+  email: string;
+  role: string;
   avatar_url?: string | null;
 }
 
 export default function UserDropdown() {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
-  const [user, setUser] = useState<SessionUser | null>(null);
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    // 1. Check for logged-in user stored during Sign In
-    if (typeof window !== "undefined") {
-      const storedSession =
-        localStorage.getItem("user_session") ||
-        localStorage.getItem("owner_session");
-
-      if (storedSession) {
-        try {
-          const parsedUser: SessionUser = JSON.parse(storedSession);
-          setUser(parsedUser);
-          return;
-        } catch (err) {
-          console.error("Failed to parse stored session:", err);
-        }
+  // Fetch fresh data from database
+  const fetchProfile = useCallback(async () => {
+    try {
+      setLoading(true);
+      const data = await getOwnerProfile();
+      if (data) {
+        setUser({
+          id: data.id,
+          first_name: data.first_name,
+          last_name: data.last_name,
+          display_name: data.display_name || `${data.first_name} ${data.last_name}`,
+          email: data.email,
+          role: data.role || "Owner",
+          avatar_url: data.avatar_url,
+        });
       }
+    } catch (err: any) {
+      console.error("Failed to load user info:", err.message);
+    } finally {
+      setLoading(false);
     }
-
-    // 2. Fallback: Fetch default profile if no explicit session is present
-    async function fetchFallbackProfile() {
-      try {
-        const data = await getOwnerProfile();
-        if (data) {
-          setUser({
-            first_name: data.first_name,
-            last_name: data.last_name,
-            display_name: data.display_name,
-            email: data.email,
-            role: data.role || "Owner",
-            avatar_url: data.avatar_url,
-          });
-        }
-      } catch (err: any) {
-        console.error("Failed to load user info:", err.message);
-      }
-    }
-
-    fetchFallbackProfile();
   }, []);
+
+  // Fetch on mount
+  useEffect(() => {
+    fetchProfile();
+  }, [fetchProfile]);
+
+  // Listen for profile updates to refresh data
+  useEffect(() => {
+    const handleProfileUpdate = () => {
+      fetchProfile();
+    };
+    
+    window.addEventListener("profileUpdated", handleProfileUpdate);
+    return () => {
+      window.removeEventListener("profileUpdated", handleProfileUpdate);
+    };
+  }, [fetchProfile]);
 
   function toggleDropdown(e: React.MouseEvent<HTMLButtonElement, MouseEvent>) {
     e.stopPropagation();
@@ -95,6 +95,23 @@ export default function UserDropdown() {
     "User";
   const email = user?.email || "user@premierautohub.com";
   const role = user?.role || "Staff Member";
+
+  // Show loading state while fetching
+  if (loading) {
+    return (
+      <div className="relative">
+        <button
+          type="button"
+          className="dropdown-toggle flex items-center text-gray-700 dark:text-gray-400"
+          disabled
+        >
+          <span className="relative mr-3 h-10 w-10 overflow-hidden rounded-full border border-gray-200 bg-gray-100 dark:border-gray-800 dark:bg-gray-800 animate-pulse" />
+          <span className="mr-1 block font-medium text-theme-sm animate-pulse bg-gray-200 dark:bg-gray-700 h-4 w-20 rounded" />
+          <ChevronDown className="h-4 w-4 stroke-gray-500 dark:stroke-gray-400" />
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="relative">
