@@ -7,6 +7,7 @@ const supabase = createClient();
 export interface InvoicePayloadWithCashier extends InvoicePDFPayload {
   cashierName?: string;
   cashierId?: string;
+  vehicleNumber?: string;
 }
 
 export interface InvoiceRecord extends InvoicePayloadWithCashier {
@@ -28,6 +29,7 @@ export async function createInvoice(invoiceData: InvoicePayloadWithCashier) {
     customerName,
     customerEmail,
     customerPhone,
+    vehicleNumber,
     items,
     paymentStatus,
     paidAmount = 0,
@@ -50,6 +52,7 @@ export async function createInvoice(invoiceData: InvoicePayloadWithCashier) {
         customer_name: customerName,
         customer_email: customerEmail || null,
         customer_phone: customerPhone || null,
+        vehicle_number: vehicleNumber || null,
         items: items,
         subtotal: subtotal,
         tax_rate: taxRate,
@@ -128,6 +131,7 @@ export async function updateInvoice(
   if (updatedData.customerName) payload.customer_name = updatedData.customerName;
   if (updatedData.customerEmail !== undefined) payload.customer_email = updatedData.customerEmail;
   if (updatedData.customerPhone !== undefined) payload.customer_phone = updatedData.customerPhone;
+  if (updatedData.vehicleNumber !== undefined) payload.vehicle_number = updatedData.vehicleNumber;
   if (updatedData.items) payload.items = updatedData.items;
   if (updatedData.subtotal !== undefined) payload.subtotal = updatedData.subtotal;
   if (updatedData.taxRate !== undefined) payload.tax_rate = updatedData.taxRate;
@@ -146,6 +150,7 @@ export async function updateInvoice(
   delete payload.customerName;
   delete payload.customerEmail;
   delete payload.customerPhone;
+  delete payload.vehicleNumber;
   delete payload.taxRate;
   delete payload.taxAmount;
   delete payload.grandTotal;

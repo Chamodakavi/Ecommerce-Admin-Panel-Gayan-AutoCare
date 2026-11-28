@@ -31,6 +31,7 @@ interface StoredInvoice {
   customer_name: string;
   customer_email: string | null;
   customer_phone: string | null;
+  vehicle_number?: string | null;
   items: InvoiceItemData[];
   subtotal: number;
   tax_rate: number;
@@ -351,6 +352,7 @@ export default function BilledInvoicesPage() {
               <tr>
                 <th className="px-5 py-3.5 font-semibold">Invoice No</th>
                 <th className="px-5 py-3.5 font-semibold">Customer</th>
+                <th className="px-5 py-3.5 font-semibold">Vehicle</th>
                 {/* <th className="px-5 py-3.5 font-semibold">Billed By</th> */}
                 <th className="px-5 py-3.5 font-semibold">Date</th>
                 <th className="px-5 py-3.5 font-semibold">Total Amount</th>

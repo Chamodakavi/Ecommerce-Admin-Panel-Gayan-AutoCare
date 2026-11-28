@@ -10,7 +10,7 @@ import {
   Download,
   Search,
   RotateCcw,
-  Building2,
+  Car,
   Phone,
   Mail,
   UserCheck,
@@ -57,7 +57,7 @@ export default function GenerateInvoicePage() {
 
   // Customer Information States
   const [customerName, setCustomerName] = useState("");
-  const [customerCompany, setCustomerCompany] = useState("");
+  const [customerVehicleNumber, setCustomerVehicleNumber] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
 
@@ -85,9 +85,8 @@ export default function GenerateInvoicePage() {
   // Autocomplete States
   const [allCustomers, setAllCustomers] = useState<CustomerOption[]>([]);
   const [filteredCustomers, setFilteredCustomers] = useState<CustomerOption[]>([]);
-  const [activeDropdown, setActiveDropdown] = useState<"name" | "company" | null>(null);
+  const [activeDropdown, setActiveDropdown] = useState<"name" | null>(null);
   const nameInputRef = useRef<HTMLDivElement>(null);
-  const companyInputRef = useRef<HTMLDivElement>(null);
 
   // Product Directory (for Item autocomplete)
   const [allProducts, setAllProducts] = useState<ProductOption[]>([]);
@@ -161,21 +160,19 @@ export default function GenerateInvoicePage() {
     }
   };
 
-  const handleFilterCustomers = (query: string, field: "name" | "company") => {
-    if (field === "name") setCustomerName(query);
-    if (field === "company") setCustomerCompany(query);
+  const handleFilterCustomers = (query: string) => {
+    setCustomerName(query);
 
     const trimmed = query.trim().toLowerCase();
     if (trimmed.length > 0) {
       const matches = allCustomers.filter(
         (c) =>
           c.name.toLowerCase().includes(trimmed) ||
-          (c.company && c.company.toLowerCase().includes(trimmed)) ||
           (c.phone && c.phone.includes(trimmed)) ||
           (c.email && c.email.toLowerCase().includes(trimmed))
       );
       setFilteredCustomers(matches);
-      setActiveDropdown(field);
+      setActiveDropdown("name");
     } else {
       setFilteredCustomers([]);
       setActiveDropdown(null);
@@ -184,7 +181,6 @@ export default function GenerateInvoicePage() {
 
   const handleSelectCustomer = (customer: CustomerOption) => {
     setCustomerName(customer.name || "");
-    setCustomerCompany(customer.company || "");
     setCustomerEmail(customer.email || "");
     setCustomerPhone(customer.phone || "");
     setActiveDropdown(null);
@@ -193,7 +189,7 @@ export default function GenerateInvoicePage() {
 
   const handleResetCustomerData = () => {
     setCustomerName("");
-    setCustomerCompany("");
+    setCustomerVehicleNumber("");
     setCustomerEmail("");
     setCustomerPhone("");
     setFilteredCustomers([]);
@@ -240,10 +236,8 @@ export default function GenerateInvoicePage() {
       const target = event.target as Node;
       const clickedOutsideName =
         nameInputRef.current && !nameInputRef.current.contains(target);
-      const clickedOutsideCompany =
-        companyInputRef.current && !companyInputRef.current.contains(target);
 
-      if (clickedOutsideName && clickedOutsideCompany) {
+      if (clickedOutsideName) {
         setActiveDropdown(null);
       }
 
@@ -338,8 +332,8 @@ export default function GenerateInvoicePage() {
     }
 
     const currentInvoiceNumber = generateNewInvoiceNumber();
-    const formattedCustomerName = customerCompany.trim()
-      ? `${customerName.trim()} (${customerCompany.trim()})`
+    const formattedCustomerName = customerVehicleNumber.trim()
+      ? `${customerName.trim()} (${customerVehicleNumber.trim()})`
       : customerName.trim();
 
     const formattedItems: InvoiceItemData[] = items
@@ -352,7 +346,7 @@ export default function GenerateInvoicePage() {
         unitPrice: Number(item.unitPrice) || 0,
       }));
 
-    const payload: InvoicePDFPayload & { cashierName?: string; cashierId?: string } = {
+    const payload: InvoicePDFPayload & { cashierName?: string; cashierId?: string; vehicleNumber?: string } = {
       invoiceNumber: currentInvoiceNumber,
       invoiceDate,
       cashierName,
@@ -360,6 +354,7 @@ export default function GenerateInvoicePage() {
       customerName: formattedCustomerName,
       customerEmail,
       customerPhone,
+      vehicleNumber: customerVehicleNumber.trim() || undefined,
       items: formattedItems,
       paymentStatus,
       paidAmount: numPaidAmount,
@@ -513,7 +508,7 @@ export default function GenerateInvoicePage() {
                     required
                     placeholder="Search or type name..."
                     value={customerName}
-                    onChange={(e) => handleFilterCustomers(e.target.value, "name")}
+                    onChange={(e) => handleFilterCustomers(e.target.value)}
                     onFocus={() => {
                       if (customerName.trim().length > 0 && filteredCustomers.length > 0) {
                         setActiveDropdown("name");
@@ -543,12 +538,6 @@ export default function GenerateInvoicePage() {
                           <span className="text-sm font-semibold text-gray-900 dark:text-white">
                             {cust.name}
                           </span>
-                          {cust.company && (
-                            <span className="inline-flex items-center gap-1 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-600 dark:bg-blue-900/30 dark:text-blue-300">
-                              <Building2 className="h-3 w-3" />
-                              {cust.company}
-                            </span>
-                          )}
                         </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
                           {cust.phone && (
@@ -570,58 +559,18 @@ export default function GenerateInvoicePage() {
                 )}
               </div>
 
-              {/* Shop / Company Name Autocomplete */}
-              <div className="relative" ref={companyInputRef}>
+              {/* Vehicle Number */}
+              <div>
                 <label className="mb-1 block text-md text-gray-500 dark:text-gray-400">
-                  Shop / Company Name
+                  Vehicle Registration No.
                 </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    placeholder="Search or type shop..."
-                    value={customerCompany}
-                    onChange={(e) => handleFilterCustomers(e.target.value, "company")}
-                    onFocus={() => {
-                      if (customerCompany.trim().length > 0 && filteredCustomers.length > 0) {
-                        setActiveDropdown("company");
-                      }
-                    }}
-                    className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-md focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                  />
-                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
-                    <Building2 className="h-4 w-4" />
-                  </span>
-                </div>
-
-                {/* Company Dropdown */}
-                {activeDropdown === "company" && filteredCustomers.length > 0 && (
-                  <div className="absolute left-0 top-full z-50 mt-1 max-h-64 w-full min-w-[280px] overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl dark:border-gray-700 dark:bg-gray-800">
-                    <div className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-                      Matching Shops & Clients
-                    </div>
-                    {filteredCustomers.map((cust) => (
-                      <button
-                        key={cust.id}
-                        type="button"
-                        onClick={() => handleSelectCustomer(cust)}
-                        className="flex w-full flex-col items-start rounded-lg px-3 py-2 text-left transition hover:bg-blue-50 dark:hover:bg-gray-700"
-                      >
-                        <div className="flex w-full items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-gray-900 dark:text-white">
-                            {cust.company || "No Shop Name"}
-                          </span>
-                          <span className="text-xs text-gray-500 dark:text-gray-400">
-                            Owner: {cust.name}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-                          {cust.phone && <span>{cust.phone}</span>}
-                          {cust.email && <span>• {cust.email}</span>}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <input
+                  type="text"
+                  placeholder="e.g. WP CAA-1234"
+                  value={customerVehicleNumber}
+                  onChange={(e) => setCustomerVehicleNumber(e.target.value.toUpperCase())}
+                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-md focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                />
               </div>
 
               {/* Email Address */}
