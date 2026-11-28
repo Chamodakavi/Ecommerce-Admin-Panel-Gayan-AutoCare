@@ -133,6 +133,35 @@ ON public.coworkers FOR ALL TO anon, authenticated USING (true) WITH CHECK (true
 
 CREATE POLICY "Allow all operations on owner_profile" 
 ON public.owner_profile FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+-- 3. Create Vehicles Table
+CREATE TABLE IF NOT EXISTS public.vehicles (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    customer_id UUID REFERENCES public.customers(id) ON DELETE CASCADE,
+    vehicle_number VARCHAR(50) NOT NULL,
+    vehicle_type VARCHAR(100),
+    make VARCHAR(100),
+    model VARCHAR(100),
+    year INTEGER,
+    engine_number VARCHAR(100),
+    chassis_number VARCHAR(100),
+    color VARCHAR(50),
+    fuel_type VARCHAR(50),
+    mileage INTEGER DEFAULT 0,
+    notes TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Enable RLS for vehicles
+ALTER TABLE public.vehicles ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Allow all operations on vehicles" 
+ON public.vehicles FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+-- Create index for faster vehicle number searches
+CREATE INDEX IF NOT EXISTS idx_vehicles_vehicle_number ON public.vehicles(vehicle_number);
+CREATE INDEX IF NOT EXISTS idx_vehicles_customer_id ON public.vehicles(customer_id);
 ```
 
 ## Getting Started

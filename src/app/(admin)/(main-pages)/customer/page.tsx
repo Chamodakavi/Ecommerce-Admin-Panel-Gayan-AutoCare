@@ -20,6 +20,16 @@ import {
   Building2,
   FileText,
   AlertCircle,
+  Car,
+  Truck,
+  Bike,
+  Settings,
+  Fuel,
+  MapPin,
+  Wrench,
+  Calendar,
+  Hash,
+  Eye,
 } from "lucide-react";
 
 import { createClient } from "@/utils/supabase/client";
@@ -30,6 +40,7 @@ import {
   deleteCustomer,
   CustomerPayload,
 } from "@/functions/customers";
+import { getVehiclesByCustomer, Vehicle } from "@/functions/vehicles";
 
 const supabase = createClient();
 
@@ -73,6 +84,25 @@ const formatCurrency = (amount: number) =>
     maximumFractionDigits: 2,
   })}`;
 
+const vehicleTypeIcons: Record<string, React.ElementType> = {
+  car: Car,
+  truck: Truck,
+  motorcycle: Bike,
+  van: Truck,
+  bus: Truck,
+  other: Settings,
+};
+
+const fuelTypeIcons: Record<string, React.ElementType> = {
+  petrol: Fuel,
+  diesel: Fuel,
+  electric: Settings,
+  hybrid: Settings,
+  cng: Fuel,
+  lpg: Fuel,
+  other: Settings,
+};
+
 export default function CustomersPage() {
   const [customers, setCustomers] = useState<CustomerWithMetrics[]>([]);
   const [loading, setLoading] = useState(true);
@@ -94,6 +124,13 @@ export default function CustomersPage() {
   const [customerInvoices, setCustomerInvoices] =
     useState<StoredInvoice[]>([]);
   const [loadingInvoices, setLoadingInvoices] = useState(false);
+
+  // Customer Details Modal (Vehicles + Invoices)
+  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
+  const [selectedCustomerForDetails, setSelectedCustomerForDetails] =
+    useState<CustomerWithMetrics | null>(null);
+  const [customerVehicles, setCustomerVehicles] = useState<Vehicle[]>([]);
+  const [loadingDetails, setLoadingDetails] = useState(false);
 
   // ----------------------------------------
   // FETCH CUSTOMERS AND INVOICE METRICS
@@ -325,6 +362,56 @@ export default function CustomersPage() {
   };
 
   // ----------------------------------------
+  // OPEN CUSTOMER DETAILS (VEHICLES + INVOICES)
+  // ----------------------------------------
+
+  const handleOpenDetailsModal = async (cust: CustomerWithMetrics) => {
+    setSelectedCustomerForDetails(cust);
+    setCustomerVehicles([]);
+    setCustomerInvoices([]);
+    setIsDetailsModalOpen(true);
+    setLoadingDetails(true);
+
+    try {
+      // Fetch vehicles for this customer
+      const vehicles = await getVehiclesByCustomer(cust.id);
+      setCustomerVehicles(vehicles);
+
+      // Fetch invoices for this customer (by name/phone matching)
+      let query = supabase
+        .from("invoices")
+        .select(
+          "id, invoice_number, customer_name, customer_phone, grand_total, remaining_balance, payment_status, created_at, items"
+        )
+        .order("created_at", { ascending: false });
+
+      const { data, error } = await query;
+
+      if (error) throw error;
+
+      const normalizedName = cust.name.trim().toLowerCase();
+      const normalizedPhone = cust.phone?.trim();
+
+      const matchedInvoices = (data || []).filter((inv) => {
+        const matchName =
+          inv.customer_name?.trim().toLowerCase() === normalizedName;
+
+        const matchPhone =
+          normalizedPhone && inv.customer_phone?.trim() === normalizedPhone;
+
+        return matchName || matchPhone;
+      });
+
+      setCustomerInvoices(matchedInvoices as StoredInvoice[]);
+    } catch (err: any) {
+      console.error("Error fetching customer details:", err.message);
+      alert("Error loading customer details: " + err.message);
+    } finally {
+      setLoadingDetails(false);
+    }
+  };
+
+  // ----------------------------------------
   // CLOSE MODALS
   // ----------------------------------------
 
@@ -340,6 +427,15 @@ export default function CustomersPage() {
 
     setIsInvoicesModalOpen(false);
     setSelectedCustomerForInvoices(null);
+    setCustomerInvoices([]);
+  };
+
+  const closeDetailsModal = () => {
+    if (loadingDetails) return;
+
+    setIsDetailsModalOpen(false);
+    setSelectedCustomerForDetails(null);
+    setCustomerVehicles([]);
     setCustomerInvoices([]);
   };
 
@@ -520,7 +616,8 @@ export default function CustomersPage() {
                 filteredCustomers.map((cust) => (
                   <tr
                     key={cust.id}
-                    className="transition hover:bg-gray-50/50 dark:hover:bg-white/[0.02]"
+                    className="transition hover:bg-gray-50/50 dark:hover:bg-white/[0.02] cursor-pointer"
+                    onClick={() => handleOpenDetailsModal(cust)}
                   >
 
                     {/* Customer Details */}
@@ -581,7 +678,7 @@ export default function CustomersPage() {
                     <td className="px-5 py-4">
                       <button
                         type="button"
-                        onClick={() => handleOpenInvoicesModal(cust)}
+                        onClick={(e) => { e.stopPropagation(); handleOpenInvoicesModal(cust); }}
                         title="View Customer Bills"
                         className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2.5 py-1 font-medium text-blue-700 transition hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-300 dark:hover:bg-blue-900/50"
                       >
@@ -615,11 +712,22 @@ export default function CustomersPage() {
                     <td className="px-5 py-4 text-center">
                       <div className="flex items-center justify-center gap-2">
 
+                        {/* VIEW DETAILS BUTTON */}
+
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); handleOpenDetailsModal(cust); }}
+                          title="View Details (Vehicles & Bills)"
+                          className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-blue-600 dark:hover:bg-gray-800 dark:hover:text-blue-400"
+                        >
+                          <Eye className="h-4 w-4" />
+                        </button>
+
                         {/* EDIT BUTTON */}
 
                         <button
                           type="button"
-                          onClick={() => handleOpenEditModal(cust)}
+                          onClick={(e) => { e.stopPropagation(); handleOpenEditModal(cust); }}
                           title="Edit Customer"
                           className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-blue-600 dark:hover:bg-gray-800 dark:hover:text-blue-400"
                         >
@@ -630,9 +738,7 @@ export default function CustomersPage() {
 
                         <button
                           type="button"
-                          onClick={() =>
-                            handleDelete(cust.id, cust.name)
-                          }
+                          onClick={(e) => { e.stopPropagation(); handleDelete(cust.id, cust.name); }}
                           title="Delete Customer"
                           className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-red-600 dark:hover:bg-gray-800 dark:hover:text-red-400"
                         >
@@ -1032,6 +1138,25 @@ export default function CustomersPage() {
 
             </div>
 
+          </div>
+        </div>
+      )}
+
+      {/* CUSTOMER DETAILS MODAL (VEHICLES + INVOICES) */}
+      {isDetailsModalOpen && selectedCustomerForDetails && (
+        <div className="fixed inset-0 z-[99997] flex items-center justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm" onMouseDown={(e) => { if (e.target === e.currentTarget) closeDetailsModal(); }}>
+          <div className="relative w-full max-w-4xl rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl dark:border-gray-800 dark:bg-gray-900">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-4 dark:border-gray-800">
+              <div><h3 className="text-lg font-bold text-gray-900 dark:text-white">{selectedCustomerForDetails.name}</h3><p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Vehicles: {customerVehicles.length} | Bills: {customerInvoices.length}</p></div>
+              <button type="button" onClick={closeDetailsModal} disabled={loadingDetails} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800"><X className="h-5 w-5" /></button>
+            </div>
+            <div className="mt-5 max-h-[75vh] overflow-y-auto pr-1 space-y-6">
+              {/* VEHICLES */}
+              <div><h4 className="font-semibold text-gray-900 dark:text-white mb-3 flex items-center gap-2"><Car className="h-5 w-5 text-blue-600" /> Vehicles ({customerVehicles.length})</h4>{loadingDetails ? <div className="flex items-center justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-blue-600" /><span className="ml-2 text-xs text-gray-400">Loading...</span></div> : customerVehicles.length === 0 ? <p className="text-center text-gray-500 py-8">No vehicles</p> : <div className="space-y-3">{customerVehicles.map((veh) => <div key={veh.id} className="rounded-xl border p-4"><div className="font-semibold">{veh.vehicle_number}</div><div className="text-xs text-gray-500">{veh.make || ""} {veh.model || ""} {veh.year || ""}</div></div>)}</div>}</div>
+              {/* INVOICES */}
+              <div><h4 className="font-semibold text-gray-900 dark:text-white mb-3 flex items-center gap-2"><FileText className="h-5 w-5 text-emerald-600" /> Bills ({customerInvoices.length})</h4>{loadingDetails ? <div className="flex items-center justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-blue-600" /><span className="ml-2 text-xs text-gray-400">Loading...</span></div> : customerInvoices.length === 0 ? <p className="text-center text-gray-500 py-8">No bills</p> : <div className="space-y-3 max-h-[40vh] overflow-y-auto">{customerInvoices.map((inv) => <div key={inv.id} className="rounded-xl border p-4"><div className="flex justify-between"><span className="font-semibold">{inv.invoice_number}</span><span className="text-xs px-2 py-0.5 rounded bg-gray-100">{inv.payment_status}</span></div><div className="text-sm text-gray-600">{formatCurrency(Number(inv.grand_total) || 0)}</div></div>)}</div>}</div>
+            </div>
+            <div className="mt-6 flex justify-end border-t border-gray-100 pt-4"><button type="button" onClick={closeDetailsModal} disabled={loadingDetails} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50">Close</button></div>
           </div>
         </div>
       )}

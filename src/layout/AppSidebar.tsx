@@ -12,7 +12,7 @@ import {
   HorizontaLDots,
   UserCircleIcon,
 } from "../icons/index";
-import { Ship, FileText, TrendingUp, Users } from "lucide-react";
+import { Ship, FileText, TrendingUp, Users, Truck } from "lucide-react";
 
 type NavItem = {
   name: string;
@@ -81,6 +81,11 @@ const allNavItems: NavItem[] = [
     icon: <Users />,
     name: "My Customers",
     path: "/customer",
+  },
+  {
+    icon: <Truck />,
+    name: "Vehicle Details",
+    path: "/vehicles",
   },
 ];
 
