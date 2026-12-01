@@ -129,7 +129,7 @@ export default function VehiclesPage() {
         supabase
           .from("invoices")
           .select(
-            "id, invoice_number, grand_total, remaining_balance, payment_status, created_at, items"
+            "id, invoice_number, grand_total, remaining_balance, payment_status, created_at, items, vehicle_number"
           ),
       ]);
 
@@ -139,14 +139,18 @@ export default function VehiclesPage() {
 
       const enriched = (vehicleList || []).map((veh) => {
         const matchedInvoices = invoices.filter((inv) => {
-          const matchVehicleNumber =
+          // Match by top-level vehicle_number field first
+          if (inv.vehicle_number === veh.vehicle_number) return true;
+
+          // Fallback to searching in items
+          const matchInItems =
             inv.items?.some((item: any) =>
-              item.product_name?.includes(veh.vehicle_number) ||
-              item.name?.includes(veh.vehicle_number) ||
+              item.product_name?.toLowerCase().includes(veh.vehicle_number.toLowerCase()) ||
+              item.name?.toLowerCase().includes(veh.vehicle_number.toLowerCase()) ||
               item.vehicle_number === veh.vehicle_number
             );
 
-          return matchVehicleNumber;
+          return matchInItems;
         });
 
         const totalSpent = matchedInvoices.reduce(
@@ -297,7 +301,7 @@ export default function VehiclesPage() {
       const query = supabase
         .from("invoices")
         .select(
-          "id, invoice_number, grand_total, remaining_balance, payment_status, created_at, items"
+          "id, invoice_number, grand_total, remaining_balance, payment_status, created_at, items, vehicle_number"
         )
         .order("created_at", { ascending: false });
 
@@ -308,6 +312,8 @@ export default function VehiclesPage() {
       const vehicleNumber = veh.vehicle_number;
       const registration = vehicleNumber.toLocaleLowerCase();
       const matchedInvoices = (data || []).filter((inv) => {
+        if (inv.vehicle_number && inv.vehicle_number.toLocaleLowerCase() === registration) return true;
+
         const items = Array.isArray(inv.items) ? inv.items : [];
         const inItems = items.some((item: InvoiceItem) =>
           [item.product_name, item.name, item.vehicle_number].some(
@@ -345,8 +351,6 @@ export default function VehiclesPage() {
 
   // KPI METRICS
   const totalVehicles = vehicles.length;
-  const totalMileage = vehicles.reduce((sum, v) => sum + (v.mileage || 0), 0);
-  const vehiclesWithInvoices = vehicles.filter((v) => v.totalInvoices > 0).length;
   const totalOutstanding = vehicles.reduce((sum, v) => sum + v.unpaidBalance, 0);
 
   // MAIN JSX
@@ -355,29 +359,13 @@ export default function VehiclesPage() {
       <PageBreadcrumb pageTitle="Vehicle Directory" />
 
       {/* KPI CARDS */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-2">
         <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-gray-500 dark:text-gray-400">Total Vehicles</span>
             <div className="rounded-lg bg-blue-50 p-2 dark:bg-blue-900/30"><Car className="h-4 w-4 text-blue-600 dark:text-blue-400" /></div>
           </div>
           <div className="mt-2 text-2xl font-bold text-gray-900 dark:text-white">{totalVehicles}</div>
-        </div>
-
-        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-gray-500 dark:text-gray-400">Vehicles with History</span>
-            <div className="rounded-lg bg-emerald-50 p-2 dark:bg-emerald-900/30"><FileText className="h-4 w-4 text-emerald-600 dark:text-emerald-400" /></div>
-          </div>
-          <div className="mt-2 text-2xl font-bold text-gray-900 dark:text-white">{vehiclesWithInvoices}</div>
-        </div>
-
-        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-gray-500 dark:text-gray-400">Total Mileage</span>
-            <div className="rounded-lg bg-amber-50 p-2 dark:bg-amber-900/30"><Wrench className="h-4 w-4 text-amber-600 dark:text-amber-400" /></div>
-          </div>
-          <div className="mt-2 text-2xl font-bold text-gray-900 dark:text-white">{totalMileage.toLocaleString()} km</div>
         </div>
 
         <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
@@ -470,7 +458,7 @@ export default function VehiclesPage() {
             )}
             <div className="mt-5">
               <h4 className="font-semibold text-gray-900 dark:text-white">Service History</h4>
-              <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">View all service invoices and track unpaid or partially paid balances.</p>
+              <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">View all service invoices (paid, unpaid, partial).</p>
               <div className="mt-4 max-h-[55vh] space-y-3 overflow-y-auto pr-1">
                 {loadingDetails ? (
                   <div className="flex flex-col items-center justify-center py-12 text-center">

@@ -23,8 +23,9 @@ import {
 import { createInvoice } from "@/functions/invoices";
 import { getCustomers, createCustomer } from "@/functions/customers";
 import { getProducts, reduceProductStock } from "@/functions/products";
-import { getVehiclesByCustomer, createVehicle } from "@/functions/vehicles";
+import { getVehiclesByCustomer, createVehicle, Vehicle } from "@/functions/vehicles";
 import { createClient } from "@/utils/supabase/client";
+import { useAlert } from "@/components/common/Alert";
 
 interface CustomerOption {
   id: string;
@@ -51,6 +52,7 @@ interface FormInvoiceItem {
 
 export default function GenerateInvoicePage() {
   const [isSaving, setIsSaving] = useState(false);
+  const { showAlert, showConfirm } = useAlert();
 
   // Cashier / Staff Identity States
   const [cashierName, setCashierName] = useState("");
@@ -61,6 +63,10 @@ export default function GenerateInvoicePage() {
   const [customerVehicleNumber, setCustomerVehicleNumber] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+
+  // Vehicle Directory States
+  const [customerVehicles, setCustomerVehicles] = useState<Vehicle[]>([]);
+  const [loadingVehicles, setLoadingVehicles] = useState(false);
 
   // Invoice Meta
   const [invoiceNumber, setInvoiceNumber] = useState(
@@ -194,6 +200,19 @@ export default function GenerateInvoicePage() {
     setCustomerPhone(customer.phone || "");
     setActiveDropdown(null);
     setFilteredCustomers([]);
+    setCustomerVehicleNumber(""); // Clear vehicle number when customer changes
+    
+    // Fetch vehicles for this customer
+    setLoadingVehicles(true);
+    getVehiclesByCustomer(customer.id)
+      .then((vehicles) => {
+        setCustomerVehicles(vehicles);
+        setLoadingVehicles(false);
+      })
+      .catch((err) => {
+        console.error("Error fetching vehicles:", err);
+        setLoadingVehicles(false);
+      });
   };
 
   const handleResetCustomerData = () => {
@@ -203,6 +222,35 @@ export default function GenerateInvoicePage() {
     setCustomerPhone("");
     setFilteredCustomers([]);
     setActiveDropdown(null);
+    setCustomerVehicles([]);
+  };
+
+  const resetForm = () => {
+    // Reset customer info
+    setCustomerName("");
+    setCustomerVehicleNumber("");
+    setCustomerEmail("");
+    setCustomerPhone("");
+    setFilteredCustomers([]);
+    setActiveDropdown(null);
+    setCustomerVehicles([]);
+
+    // Reset invoice meta (generate new invoice number, keep date as today)
+    setInvoiceNumber(generateNewInvoiceNumber());
+    setInvoiceDate(new Date().toISOString().split("T")[0]);
+
+    // Reset payment & calculation
+    setPaymentStatus("Unpaid");
+    setPaidAmount("");
+    setTaxRate("");
+    setDiscount("");
+
+    // Reset items to single empty item
+    setItems([{ id: "1", name: "", quantity: "", unitPrice: "" }]);
+
+    // Reset autocomplete states
+    setFilteredProducts([]);
+    setActiveItemDropdownId(null);
   };
 
   const handleFilterItems = (id: string | undefined, query: string) => {
@@ -327,7 +375,7 @@ export default function GenerateInvoicePage() {
 
   const handleGenerateAndSave = async () => {
     if (!customerName.trim()) {
-      alert("Please enter the customer's name before proceeding.");
+      showAlert({ type: "error", title: "Missing Customer", message: "Please enter the customer's name before proceeding." });
       return;
     }
 
@@ -336,7 +384,7 @@ export default function GenerateInvoicePage() {
       (item) => item.name.trim() && (Number(item.quantity) || 0) > 0
     );
     if (!hasValidItem) {
-      alert("Please add at least one item with name and quantity.");
+      showAlert({ type: "error", title: "Missing Items", message: "Please add at least one item with name and quantity." });
       return;
     }
 
@@ -371,11 +419,17 @@ export default function GenerateInvoicePage() {
 
     // Handle new customer
     if (!existingCustomer) {
-      const shouldCreate = window.confirm(
-        `Customer "${customerName.trim()}" doesn't exist. Create new customer record?\n\n` +
-        "Click OK to create with current details (email/phone), or Cancel to skip and create later."
-      );
-      if (shouldCreate) {
+      const confirmed = await new Promise<boolean>((resolve) => {
+        showConfirm({
+          title: "Create New Customer",
+          message: `Customer "${customerName.trim()}" doesn't exist. Create new customer record?\n\nClick OK to create with current details (email/phone), or Cancel to skip and create later.`,
+          onConfirm: () => resolve(true),
+          onCancel: () => resolve(false),
+          confirmText: "Create",
+          cancelText: "Cancel",
+        });
+      });
+      if (confirmed) {
         try {
           setCreatingCustomer(true);
           const newCustomer = await createCustomer({
@@ -390,7 +444,7 @@ export default function GenerateInvoicePage() {
           setAllCustomers((prev) => [...prev, newCustomer]);
           existingCustomer = newCustomer;
         } catch (err: any) {
-          alert("Failed to create customer: " + err.message);
+          showAlert({ type: "error", title: "Error", message: "Failed to create customer: " + err.message });
           setCreatingCustomer(false);
           return;
         } finally {
@@ -401,11 +455,17 @@ export default function GenerateInvoicePage() {
 
     // Handle new vehicle
     if (customerVehicleNumber.trim() && existingCustomer && !existingVehicle) {
-      const shouldCreate = window.confirm(
-        `Vehicle "${customerVehicleNumber.trim()}" not found for this customer. Create new vehicle record?\n\n` +
-        "Click OK to create basic vehicle record, or Cancel to skip and create later."
-      );
-      if (shouldCreate) {
+      const confirmed = await new Promise<boolean>((resolve) => {
+        showConfirm({
+          title: "Create New Vehicle",
+          message: `Vehicle "${customerVehicleNumber.trim()}" not found for this customer. Create new vehicle record?\n\nClick OK to create basic vehicle record, or Cancel to skip and create later.`,
+          onConfirm: () => resolve(true),
+          onCancel: () => resolve(false),
+          confirmText: "Create",
+          cancelText: "Cancel",
+        });
+      });
+      if (confirmed) {
         try {
           setCreatingVehicle(true);
           const newVehicle = await createVehicle({
@@ -424,7 +484,7 @@ export default function GenerateInvoicePage() {
           });
           console.log("Created vehicle:", newVehicle);
         } catch (err: any) {
-          alert("Failed to create vehicle: " + err.message);
+          showAlert({ type: "error", title: "Error", message: "Failed to create vehicle: " + err.message });
           setCreatingVehicle(false);
           return;
         } finally {
@@ -481,7 +541,7 @@ export default function GenerateInvoicePage() {
       }
 
       if (stockErrors.length > 0) {
-        alert("Cannot create invoice - Insufficient stock:\n" + stockErrors.join("\n"));
+        showAlert({ type: "error", title: "Insufficient Stock", message: "Cannot create invoice - Insufficient stock:\n" + stockErrors.join("\n") });
         return;
       }
 
@@ -506,12 +566,12 @@ export default function GenerateInvoicePage() {
       }
 
       generateInvoicePDF(payload);
-      alert("Invoice generated and saved successfully! Stock updated.");
+      showAlert({ type: "success", title: "Success", message: "Invoice generated and saved successfully! Stock updated." });
 
-      // Generate new invoice number for next invoice
-      setInvoiceNumber(generateNewInvoiceNumber());
+      // Reset entire form for next invoice
+      resetForm();
     } catch (error: any) {
-      alert("Failed to save invoice: " + (error.message || "Unknown error"));
+      showAlert({ type: "error", title: "Error", message: "Failed to save invoice: " + (error.message || "Unknown error") });
     } finally {
       setIsSaving(false);
     }
@@ -651,13 +711,32 @@ export default function GenerateInvoicePage() {
                 <label className="mb-1 block text-md text-gray-500 dark:text-gray-400">
                   Vehicle Registration No.
                 </label>
-                <input
-                  type="text"
-                  placeholder="e.g. WP CAA-1234"
-                  value={customerVehicleNumber}
-                  onChange={(e) => setCustomerVehicleNumber(e.target.value.toUpperCase())}
-                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-md focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                />
+                {loadingVehicles ? (
+                  <div className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-md text-gray-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-500">
+                    Loading vehicles...
+                  </div>
+                ) : customerVehicles.length > 0 ? (
+                  <select
+                    value={customerVehicleNumber}
+                    onChange={(e) => setCustomerVehicleNumber(e.target.value.toUpperCase())}
+                    className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-md focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                  >
+                    <option value="">Select a vehicle or type new...</option>
+                    {customerVehicles.map((veh) => (
+                      <option key={veh.id} value={veh.vehicle_number}>
+                        {veh.vehicle_number} {veh.make && `(${veh.make} ${veh.model || ""} ${veh.year || ""})`}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    placeholder="e.g. WP CAA-1234"
+                    value={customerVehicleNumber}
+                    onChange={(e) => setCustomerVehicleNumber(e.target.value.toUpperCase())}
+                    className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-md focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                  />
+                )}
               </div>
 
               {/* Email Address */}
