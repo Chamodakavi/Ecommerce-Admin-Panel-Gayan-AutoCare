@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useRef } from "react";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import {
   Search,
@@ -13,6 +13,8 @@ import {
   Trash2,
   Save,
   UserCheck,
+  Mail,
+  Phone,
 } from "lucide-react";
 import { getInvoices, updateInvoice, deleteInvoice } from "@/functions/invoices";
 import {
@@ -21,6 +23,8 @@ import {
   InvoiceItemData,
 } from "@/functions/invoiceGenerator";
 import { isCurrentUserOwner } from "@/functions/auth";
+import { getProducts, reduceProductStock } from "@/functions/products";
+import { useAlert } from "@/components/common/Alert";
 
 interface StoredInvoice {
   id: string;
@@ -54,13 +58,23 @@ export default function BilledInvoicesPage() {
   // Only store the boolean flag in state
   const [isOwner, setIsOwner] = useState<boolean>(false);
 
+  // Alert
+  const { showAlert } = useAlert();
+
   // Modal State
   const [editingInvoice, setEditingInvoice] = useState<StoredInvoice | null>(null);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
+  // Product Directory (for Item autocomplete)
+  const [allProducts, setAllProducts] = useState<Array<{ id: string; name: string; selling_price?: number | null; stock_quantity?: number | null }>>([]);
+  const [filteredProducts, setFilteredProducts] = useState<Array<{ id: string; name: string; selling_price?: number | null; stock_quantity?: number | null }>>([]);
+  const [activeItemDropdownId, setActiveItemDropdownId] = useState<string | null>(null);
+  const itemInputRefs = useRef<Record<number, HTMLTableDataCellElement | null>>({});
+
   useEffect(() => {
     fetchInvoices();
+    fetchProductDirectory();
     setIsOwner(isCurrentUserOwner());
   }, []);
 
@@ -74,6 +88,22 @@ export default function BilledInvoicesPage() {
       setErrorMsg(err?.message || "Failed to load invoices from Supabase.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchProductDirectory = async () => {
+    try {
+      const data = await getProducts();
+      setAllProducts(
+        (data || []).map((p: any) => ({
+          id: p.id,
+          name: p.name,
+          selling_price: p.selling_price ?? null,
+          stock_quantity: p.stock_quantity ?? null,
+        }))
+      );
+    } catch (err: any) {
+      console.error("Error loading product directory:", err.message);
     }
   };
 
@@ -108,13 +138,15 @@ export default function BilledInvoicesPage() {
 
   // Modal Item Modifications
   const handleItemChange = (
-    index: number,
+    id: string | undefined,
     field: keyof InvoiceItemData,
     value: string | number
   ) => {
     if (!editingInvoice) return;
-    const updatedItems = [...editingInvoice.items];
-    updatedItems[index] = { ...updatedItems[index], [field]: value };
+    const updatedItems = editingInvoice.items.map((item) => {
+      if (item.id !== id) return item;
+      return { ...item, [field]: value };
+    });
     recalculateTotals(
       updatedItems,
       editingInvoice.tax_rate,
@@ -150,6 +182,68 @@ export default function BilledInvoicesPage() {
       editingInvoice.paid_amount
     );
   };
+
+  const handleFilterItems = (id: string | undefined, query: string) => {
+    handleItemChange(id, "name", query);
+
+    const trimmed = query.trim().toLowerCase();
+    if (trimmed.length > 0) {
+      const matches = allProducts.filter((p) =>
+        p.name.toLowerCase().includes(trimmed)
+      );
+      setFilteredProducts(matches);
+      setActiveItemDropdownId(id || null);
+    } else {
+      setFilteredProducts([]);
+      setActiveItemDropdownId(null);
+    }
+  };
+
+  const handleSelectItem = (id: string | undefined, product: { id: string; name: string; selling_price?: number | null; stock_quantity?: number | null }) => {
+    const price = product.selling_price !== null && product.selling_price !== undefined ? Number(product.selling_price) : 0;
+    setItemsById(id, {
+      product_id: product.id,
+      name: product.name,
+      unitPrice: price,
+    });
+    setFilteredProducts([]);
+    setActiveItemDropdownId(null);
+  };
+
+  const setItemsById = (id: string | undefined, updates: Partial<InvoiceItemData>) => {
+    if (!editingInvoice) return;
+    const updatedItems = editingInvoice.items.map((item) => {
+      if (item.id !== id) return item;
+      return { ...item, ...updates };
+    });
+    setEditingInvoice((prev) => (prev ? { ...prev, items: updatedItems } : null));
+    recalculateTotals(
+      updatedItems,
+      editingInvoice.tax_rate,
+      editingInvoice.discount,
+      editingInvoice.payment_status,
+      editingInvoice.paid_amount
+    );
+  };
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+
+      // Close item dropdown if clicked outside
+      const clickedOutsideItem = Object.values(itemInputRefs.current).every(
+        (ref) => !ref || !ref.contains(target)
+      );
+      if (clickedOutsideItem) {
+        setActiveItemDropdownId(null);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
 
   const recalculateTotals = (
     items: InvoiceItemData[],
@@ -217,8 +311,21 @@ export default function BilledInvoicesPage() {
         prev.map((item) => (item.id === editingInvoice.id ? updated : item))
       );
       setEditingInvoice(null);
+
+      // Reduce stock for each item that has a product_id
+      for (const item of editingInvoice.items) {
+        if (item.product_id && item.name.trim() && (Number(item.quantity) || 0) > 0) {
+          try {
+            await reduceProductStock(item.product_id, Number(item.quantity) || 0);
+          } catch (stockErr: any) {
+            console.error(`Failed to reduce stock for ${item.name}:`, stockErr?.message);
+          }
+        }
+      }
+
+      showAlert({ type: "success", title: "Invoice Updated", message: "Invoice saved successfully!" });
     } catch (err: any) {
-      alert("Failed to update invoice: " + err.message);
+      showAlert({ type: "error", title: "Error", message: "Failed to update invoice: " + err.message });
     } finally {
       setIsSaving(false);
     }
@@ -444,8 +551,8 @@ export default function BilledInvoicesPage() {
 
       {/* Edit Invoice Modal */}
       {editingInvoice && (
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm">
-          <div className="relative w-full max-w-4xl rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl dark:border-gray-800 dark:bg-gray-900">
+        <div className="fixed inset-0 z-[99999] flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm sm:items-center sm:p-6">
+          <div className="relative my-auto w-full max-w-4xl rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl dark:border-gray-800 dark:bg-gray-900 sm:p-8">
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-gray-100 pb-4 dark:border-gray-800">
               <div>
@@ -471,7 +578,7 @@ export default function BilledInvoicesPage() {
             </div>
 
             {/* Modal Body */}
-            <div className="mt-4 max-h-[70vh] space-y-6 overflow-y-auto pr-1">
+            <div className="mt-4 max-h-[75vh] space-y-6 overflow-y-auto pr-1 sm:mt-6">
               {/* Meta & Customer Fields */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
@@ -559,15 +666,43 @@ export default function BilledInvoicesPage() {
                     <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                       {editingInvoice.items.map((item, idx) => (
                         <tr key={idx}>
-                          <td className="p-2">
-                            <input
-                              type="text"
-                              value={item.name}
-                              onChange={(e) =>
-                                handleItemChange(idx, "name", e.target.value)
-                              }
-                              className="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-                            />
+                          <td className="p-2 relative" ref={(el) => { itemInputRefs.current[idx] = el; }}>
+                            <div className="relative">
+                              <input
+                                type="text"
+                                value={item.name}
+                                onChange={(e) => handleFilterItems(item.id, e.target.value)}
+                                onFocus={() => {
+                                  if (item.name.trim().length > 0 && filteredProducts.length > 0) {
+                                    setActiveItemDropdownId(item.id ?? null);
+                                  }
+                                }}
+                                className="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                              />
+                              <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-gray-400">
+                                <Search className="h-3 w-3" />
+                              </span>
+                            </div>
+                            {activeItemDropdownId === item.id && filteredProducts.length > 0 && (
+                              <div className="absolute left-0 top-full z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 shadow-xl dark:border-gray-700 dark:bg-gray-800">
+                                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                                  Matching Products
+                                </div>
+                                {filteredProducts.map((prod) => (
+                                  <button
+                                    key={prod.id}
+                                    type="button"
+                                    onClick={() => handleSelectItem(item.id, prod)}
+                                    className="flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left transition hover:bg-blue-50 dark:hover:bg-gray-700"
+                                  >
+                                    <span className="text-xs font-medium text-gray-900 dark:text-white">{prod.name}</span>
+                                    {prod.stock_quantity !== null && prod.stock_quantity !== undefined && (
+                                      <span className="text-[10px] text-gray-500 ml-auto">Stock: {prod.stock_quantity}</span>
+                                    )}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
                           </td>
                           <td className="p-2">
                             <input
@@ -576,7 +711,7 @@ export default function BilledInvoicesPage() {
                               value={item.quantity}
                               onChange={(e) =>
                                 handleItemChange(
-                                  idx,
+                                  item.id,
                                   "quantity",
                                   parseFloat(e.target.value) || 0
                                 )
@@ -592,7 +727,7 @@ export default function BilledInvoicesPage() {
                               value={item.unitPrice}
                               onChange={(e) =>
                                 handleItemChange(
-                                  idx,
+                                  item.id,
                                   "unitPrice",
                                   parseFloat(e.target.value) || 0
                                 )
