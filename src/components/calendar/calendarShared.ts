@@ -14,6 +14,7 @@ export interface CalendarEvent extends EventInput {
     calendar: string;
     description?: string;
     isHoliday?: boolean;
+    holidayDateKey?: string;
   };
 }
 
@@ -97,10 +98,19 @@ export const parseDateKey = (key: string): Date => {
 
 export const eventsOnDate = (events: CalendarEvent[], dateKey: string) => {
   const dayStart = parseDateKey(dateKey);
-  const dayEnd = new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + 1);
+  const dayEnd = new Date(
+    dayStart.getFullYear(),
+    dayStart.getMonth(),
+    dayStart.getDate() + 1
+  );
 
   return events
     .filter((ev) => {
+      if (ev.extendedProps?.isHoliday) {
+        const hKey =
+          ev.extendedProps.holidayDateKey || String(ev.start).split("T")[0];
+        return hKey === dateKey;
+      }
       const s = new Date(ev.start);
       let e = new Date(ev.end || ev.start);
       if (!(e > s)) e = new Date(s.getTime() + 1);
@@ -121,7 +131,8 @@ export const formatEventRange = (ev: CalendarEvent) => {
   if (toDateKey(s) === toDateKey(e)) {
     return `${formatTime(ev.start)} – ${formatTime(ev.end || ev.start)}`;
   }
-  const d = (x: Date) => x.toLocaleDateString([], { month: "short", day: "numeric" });
+  const d = (x: Date) =>
+    x.toLocaleDateString([], { month: "short", day: "numeric" });
   return `${d(s)}, ${formatTime(ev.start)} – ${d(e)}, ${formatTime(ev.end)}`;
 };
 

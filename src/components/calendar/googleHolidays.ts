@@ -17,8 +17,8 @@ export async function fetchGoogleHolidays(
     process.env.NEXT_PUBLIC_GOOGLE_HOLIDAY_CALENDAR_ID ||
     DEFAULT_HOLIDAY_CALENDAR_ID;
 
-  const timeMin = new Date(year - 1, 0, 1).toISOString();
-  const timeMax = new Date(year + 1, 11, 31, 23, 59, 59).toISOString();
+  const timeMin = `${year - 1}-01-01T00:00:00Z`;
+  const timeMax = `${year + 1}-12-31T23:59:59Z`;
 
   try {
     if (apiKey) {
@@ -36,7 +36,6 @@ export async function fetchGoogleHolidays(
       return mapHolidays(data.items || []);
     }
 
-    // No-API-key fallback route (see Step 2)
     const res = await fetch(
       `/api/holidays?calendarId=${encodeURIComponent(calendarId)}`
     );
@@ -64,21 +63,18 @@ function mapHolidays(items: GoogleHolidayItem[]): CalendarEvent[] {
     const desc = (item.description || "").toLowerCase();
     const isSpecial = desc.includes("observance") || desc.includes("special");
 
-    const [y, m, d] = dateOnly.split("-").map(Number);
-    const localStart = new Date(y, m - 1, d, 0, 0, 0);
-    const localEnd = new Date(y, m - 1, d, 23, 59, 59);
-
     events.push({
       id: `gcal-holiday-${item.id || dedupeKey}`,
       title: isSpecial ? `${item.summary} (Special)` : item.summary,
-      start: localStart.toISOString(),
-      end: localEnd.toISOString(),
+      start: dateOnly,
+      end: dateOnly,
       allDay: true,
       editable: false,
       extendedProps: {
         calendar: isSpecial ? "Warning" : "Danger",
         description: item.description || "Google Calendar Holiday",
         isHoliday: true,
+        holidayDateKey: dateOnly,
       },
     });
   }

@@ -20,9 +20,13 @@ export async function GET(req: NextRequest) {
 
     for (const block of blocks) {
       const unfolded = block.replace(/\r?\n[ \t]/g, "");
-      const summary = unfolded.match(/SUMMARY(?:;[^:]*)?:(.+)/)?.[1]?.trim().replace(/\\,/g, ",");
+      const summary = unfolded
+        .match(/SUMMARY(?:;[^:]*)?:(.+)/)?.[1]
+        ?.trim()
+        .replace(/\\,/g, ",");
       const rawDate = unfolded.match(/DTSTART(?:;[^:]*)?:(\d{8})/)?.[1];
-      const desc = unfolded.match(/DESCRIPTION(?:;[^:]*)?:(.+)/)?.[1]?.trim() || "";
+      const desc =
+        unfolded.match(/DESCRIPTION(?:;[^:]*)?:(.+)/)?.[1]?.trim() || "";
       const uid = unfolded.match(/UID:(.+)/)?.[1]?.trim();
 
       if (!summary || !rawDate) continue;
@@ -35,21 +39,23 @@ export async function GET(req: NextRequest) {
         desc.toLowerCase().includes("observance") ||
         desc.toLowerCase().includes("special");
 
-      const y = Number(rawDate.slice(0, 4));
-      const m = Number(rawDate.slice(4, 6));
-      const d = Number(rawDate.slice(6, 8));
+      const dateOnly = `${rawDate.slice(0, 4)}-${rawDate.slice(
+        4,
+        6
+      )}-${rawDate.slice(6, 8)}`;
 
       events.push({
         id: `gcal-ics-${uid || dedupeKey}`,
         title: isSpecial ? `${summary} (Special)` : summary,
-        start: new Date(y, m - 1, d, 0, 0, 0).toISOString(),
-        end: new Date(y, m - 1, d, 23, 59, 59).toISOString(),
+        start: dateOnly,
+        end: dateOnly,
         allDay: true,
         editable: false,
         extendedProps: {
           calendar: isSpecial ? "Warning" : "Danger",
           description: desc || "Google Calendar Holiday",
           isHoliday: true,
+          holidayDateKey: dateOnly,
         },
       });
     }
