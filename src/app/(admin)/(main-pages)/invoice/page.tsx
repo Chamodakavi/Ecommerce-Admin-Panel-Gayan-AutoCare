@@ -21,8 +21,9 @@ import {
   InvoicePDFPayload,
 } from "@/functions/invoiceGenerator";
 import { createInvoice } from "@/functions/invoices";
-import { getCustomers } from "@/functions/customers";
+import { getCustomers, createCustomer } from "@/functions/customers";
 import { getProducts, reduceProductStock } from "@/functions/products";
+import { getVehiclesByCustomer, createVehicle } from "@/functions/vehicles";
 import { createClient } from "@/utils/supabase/client";
 
 interface CustomerOption {
@@ -68,6 +69,14 @@ export default function GenerateInvoicePage() {
   const [invoiceDate, setInvoiceDate] = useState(
     new Date().toISOString().split("T")[0]
   );
+
+  // New Customer/Vehicle Creation Modals
+  const [showNewCustomerModal, setShowNewCustomerModal] = useState(false);
+  const [showNewVehicleModal, setShowNewVehicleModal] = useState(false);
+  const [pendingCustomerData, setPendingCustomerData] = useState<{ name: string; email: string; phone: string } | null>(null);
+  const [pendingVehicleData, setPendingVehicleData] = useState<{ vehicleNumber: string; customerId: string } | null>(null);
+  const [creatingCustomer, setCreatingCustomer] = useState(false);
+  const [creatingVehicle, setCreatingVehicle] = useState(false);
 
   // Payment & Calculation States
   const [paymentStatus, setPaymentStatus] = useState<
@@ -345,6 +354,84 @@ export default function GenerateInvoicePage() {
         quantity: Number(item.quantity) || 0,
         unitPrice: Number(item.unitPrice) || 0,
       }));
+
+    // Check if customer exists
+    let existingCustomer = allCustomers.find(
+      (c) => c.name.trim().toLowerCase() === customerName.trim().toLowerCase()
+    );
+
+    // Check if vehicle exists (if vehicle number provided)
+    let existingVehicle = null;
+    if (customerVehicleNumber.trim() && existingCustomer) {
+      const vehicles = await getVehiclesByCustomer(existingCustomer.id);
+      existingVehicle = vehicles.find(
+        (v) => v.vehicle_number.toLowerCase() === customerVehicleNumber.trim().toLowerCase()
+      );
+    }
+
+    // Handle new customer
+    if (!existingCustomer) {
+      const shouldCreate = window.confirm(
+        `Customer "${customerName.trim()}" doesn't exist. Create new customer record?\n\n` +
+        "Click OK to create with current details (email/phone), or Cancel to skip and create later."
+      );
+      if (shouldCreate) {
+        try {
+          setCreatingCustomer(true);
+          const newCustomer = await createCustomer({
+            name: customerName.trim(),
+            email: customerEmail || undefined,
+            phone: customerPhone || undefined,
+            company: "",
+            address: "",
+            notes: "Auto-created from invoice",
+          });
+          // Add to local list for future lookups
+          setAllCustomers((prev) => [...prev, newCustomer]);
+          existingCustomer = newCustomer;
+        } catch (err: any) {
+          alert("Failed to create customer: " + err.message);
+          setCreatingCustomer(false);
+          return;
+        } finally {
+          setCreatingCustomer(false);
+        }
+      }
+    }
+
+    // Handle new vehicle
+    if (customerVehicleNumber.trim() && existingCustomer && !existingVehicle) {
+      const shouldCreate = window.confirm(
+        `Vehicle "${customerVehicleNumber.trim()}" not found for this customer. Create new vehicle record?\n\n` +
+        "Click OK to create basic vehicle record, or Cancel to skip and create later."
+      );
+      if (shouldCreate) {
+        try {
+          setCreatingVehicle(true);
+          const newVehicle = await createVehicle({
+            customer_id: existingCustomer.id,
+            vehicle_number: customerVehicleNumber.trim().toUpperCase(),
+            vehicle_type: "",
+            make: "",
+            model: "",
+            year: undefined,
+            engine_number: "",
+            chassis_number: "",
+            color: "",
+            fuel_type: "",
+            mileage: 0,
+            notes: "Auto-created from invoice",
+          });
+          console.log("Created vehicle:", newVehicle);
+        } catch (err: any) {
+          alert("Failed to create vehicle: " + err.message);
+          setCreatingVehicle(false);
+          return;
+        } finally {
+          setCreatingVehicle(false);
+        }
+      }
+    }
 
     const payload: InvoicePDFPayload & { cashierName?: string; cashierId?: string; vehicleNumber?: string } = {
       invoiceNumber: currentInvoiceNumber,
