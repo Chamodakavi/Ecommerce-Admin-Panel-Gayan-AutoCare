@@ -10,7 +10,6 @@ import {
   Download,
   Search,
   RotateCcw,
-  Car,
   Phone,
   Mail,
   UserCheck,
@@ -50,6 +49,39 @@ interface FormInvoiceItem {
   unitPrice: number | "";
 }
 
+/** Auto-resizing textarea so long item descriptions wrap and remain 100% readable on mobile */
+function AutoResizeTextarea({
+  value,
+  onChange,
+  onFocus,
+  placeholder,
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  onFocus?: () => void;
+  placeholder?: string;
+}) {
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (!ref.current) return;
+    ref.current.style.height = "auto";
+    ref.current.style.height = `${ref.current.scrollHeight}px`;
+  }, [value]);
+
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      placeholder={placeholder}
+      onChange={(e) => onChange(e.target.value)}
+      onFocus={onFocus}
+      className="w-full resize-none overflow-hidden rounded-lg border border-gray-200 bg-white px-3 py-2 pr-9 text-base leading-snug text-gray-800 break-words focus:border-blue-500 focus:outline-none sm:py-1.5 sm:text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+    />
+  );
+}
+
 export default function GenerateInvoicePage() {
   const [isSaving, setIsSaving] = useState(false);
   const { showAlert, showConfirm } = useAlert();
@@ -76,11 +108,7 @@ export default function GenerateInvoicePage() {
     new Date().toISOString().split("T")[0]
   );
 
-  // New Customer/Vehicle Creation Modals
-  const [showNewCustomerModal, setShowNewCustomerModal] = useState(false);
-  const [showNewVehicleModal, setShowNewVehicleModal] = useState(false);
-  const [pendingCustomerData, setPendingCustomerData] = useState<{ name: string; email: string; phone: string } | null>(null);
-  const [pendingVehicleData, setPendingVehicleData] = useState<{ vehicleNumber: string; customerId: string } | null>(null);
+  // New Customer/Vehicle Creation States
   const [creatingCustomer, setCreatingCustomer] = useState(false);
   const [creatingVehicle, setCreatingVehicle] = useState(false);
 
@@ -106,7 +134,7 @@ export default function GenerateInvoicePage() {
   // Product Directory (for Item autocomplete)
   const [allProducts, setAllProducts] = useState<ProductOption[]>([]);
   const [filteredProducts, setFilteredProducts] = useState<ProductOption[]>([]);
-  const [activeItemDropdownId, setActiveItemDropdownId] = useState<string | null>(null);
+  const [activeItemDropdownKey, setActiveItemDropdownKey] = useState<string | null>(null);
   const itemInputRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   // Read logged-in user and fetch customers on mount
@@ -120,12 +148,10 @@ export default function GenerateInvoicePage() {
     try {
       let activeUser: any = null;
 
-      // 1. Try reading from localStorage['user_session']
       const stored = localStorage.getItem("user_session");
       if (stored) {
         activeUser = JSON.parse(stored);
       } else {
-        // 2. Fallback to cookies
         const match = document.cookie.match(new RegExp("(^| )user_session=([^;]+)"));
         if (match) {
           activeUser = JSON.parse(decodeURIComponent(match[2]));
@@ -200,9 +226,8 @@ export default function GenerateInvoicePage() {
     setCustomerPhone(customer.phone || "");
     setActiveDropdown(null);
     setFilteredCustomers([]);
-    setCustomerVehicleNumber(""); // Clear vehicle number when customer changes
-    
-    // Fetch vehicles for this customer
+    setCustomerVehicleNumber("");
+
     setLoadingVehicles(true);
     getVehiclesByCustomer(customer.id)
       .then((vehicles) => {
@@ -226,7 +251,6 @@ export default function GenerateInvoicePage() {
   };
 
   const resetForm = () => {
-    // Reset customer info
     setCustomerName("");
     setCustomerVehicleNumber("");
     setCustomerEmail("");
@@ -235,25 +259,25 @@ export default function GenerateInvoicePage() {
     setActiveDropdown(null);
     setCustomerVehicles([]);
 
-    // Reset invoice meta (generate new invoice number, keep date as today)
     setInvoiceNumber(generateNewInvoiceNumber());
     setInvoiceDate(new Date().toISOString().split("T")[0]);
 
-    // Reset payment & calculation
     setPaymentStatus("Unpaid");
     setPaidAmount("");
     setTaxRate("");
     setDiscount("");
 
-    // Reset items to single empty item
     setItems([{ id: "1", name: "", quantity: "", unitPrice: "" }]);
 
-    // Reset autocomplete states
     setFilteredProducts([]);
-    setActiveItemDropdownId(null);
+    setActiveItemDropdownKey(null);
   };
 
-  const handleFilterItems = (id: string | undefined, query: string) => {
+  const handleFilterItems = (
+    dropdownKey: string,
+    id: string | undefined,
+    query: string
+  ) => {
     handleItemChange(id, "name", query);
 
     const trimmed = query.trim().toLowerCase();
@@ -262,10 +286,10 @@ export default function GenerateInvoicePage() {
         p.name.toLowerCase().includes(trimmed)
       );
       setFilteredProducts(matches);
-      setActiveItemDropdownId(id || null);
+      setActiveItemDropdownKey(dropdownKey);
     } else {
       setFilteredProducts([]);
-      setActiveItemDropdownId(null);
+      setActiveItemDropdownKey(null);
     }
   };
 
@@ -285,7 +309,7 @@ export default function GenerateInvoicePage() {
       })
     );
     setFilteredProducts([]);
-    setActiveItemDropdownId(null);
+    setActiveItemDropdownKey(null);
   };
 
   useEffect(() => {
@@ -302,7 +326,7 @@ export default function GenerateInvoicePage() {
         (ref) => !ref || !ref.contains(target)
       );
       if (clickedOutsideItem) {
-        setActiveItemDropdownId(null);
+        setActiveItemDropdownKey(null);
       }
     };
 
@@ -334,7 +358,7 @@ export default function GenerateInvoicePage() {
       ...items,
       { id: Date.now().toString(), product_id: null, name: "", quantity: "", unitPrice: "" },
     ]);
-    setActiveItemDropdownId(null);
+    setActiveItemDropdownKey(null);
   };
 
   const handleRemoveItem = (id?: string) => {
@@ -375,16 +399,23 @@ export default function GenerateInvoicePage() {
 
   const handleGenerateAndSave = async () => {
     if (!customerName.trim()) {
-      showAlert({ type: "error", title: "Missing Customer", message: "Please enter the customer's name before proceeding." });
+      showAlert({
+        type: "error",
+        title: "Missing Customer",
+        message: "Please enter the customer's name before proceeding.",
+      });
       return;
     }
 
-    // Validate at least one item has name and quantity
     const hasValidItem = items.some(
       (item) => item.name.trim() && (Number(item.quantity) || 0) > 0
     );
     if (!hasValidItem) {
-      showAlert({ type: "error", title: "Missing Items", message: "Please add at least one item with name and quantity." });
+      showAlert({
+        type: "error",
+        title: "Missing Items",
+        message: "Please add at least one item with name and quantity.",
+      });
       return;
     }
 
@@ -403,12 +434,10 @@ export default function GenerateInvoicePage() {
         unitPrice: Number(item.unitPrice) || 0,
       }));
 
-    // Check if customer exists
     let existingCustomer = allCustomers.find(
       (c) => c.name.trim().toLowerCase() === customerName.trim().toLowerCase()
     );
 
-    // Check if vehicle exists (if vehicle number provided)
     let existingVehicle = null;
     if (customerVehicleNumber.trim() && existingCustomer) {
       const vehicles = await getVehiclesByCustomer(existingCustomer.id);
@@ -417,7 +446,6 @@ export default function GenerateInvoicePage() {
       );
     }
 
-    // Handle new customer
     if (!existingCustomer) {
       const confirmed = await new Promise<boolean>((resolve) => {
         showConfirm({
@@ -440,11 +468,14 @@ export default function GenerateInvoicePage() {
             address: "",
             notes: "Auto-created from invoice",
           });
-          // Add to local list for future lookups
           setAllCustomers((prev) => [...prev, newCustomer]);
           existingCustomer = newCustomer;
         } catch (err: any) {
-          showAlert({ type: "error", title: "Error", message: "Failed to create customer: " + err.message });
+          showAlert({
+            type: "error",
+            title: "Error",
+            message: "Failed to create customer: " + err.message,
+          });
           setCreatingCustomer(false);
           return;
         } finally {
@@ -453,7 +484,6 @@ export default function GenerateInvoicePage() {
       }
     }
 
-    // Handle new vehicle
     if (customerVehicleNumber.trim() && existingCustomer && !existingVehicle) {
       const confirmed = await new Promise<boolean>((resolve) => {
         showConfirm({
@@ -468,7 +498,7 @@ export default function GenerateInvoicePage() {
       if (confirmed) {
         try {
           setCreatingVehicle(true);
-          const newVehicle = await createVehicle({
+          await createVehicle({
             customer_id: existingCustomer.id,
             vehicle_number: customerVehicleNumber.trim().toUpperCase(),
             vehicle_type: "",
@@ -482,9 +512,12 @@ export default function GenerateInvoicePage() {
             mileage: 0,
             notes: "Auto-created from invoice",
           });
-          console.log("Created vehicle:", newVehicle);
         } catch (err: any) {
-          showAlert({ type: "error", title: "Error", message: "Failed to create vehicle: " + err.message });
+          showAlert({
+            type: "error",
+            title: "Error",
+            message: "Failed to create vehicle: " + err.message,
+          });
           setCreatingVehicle(false);
           return;
         } finally {
@@ -493,7 +526,11 @@ export default function GenerateInvoicePage() {
       }
     }
 
-    const payload: InvoicePDFPayload & { cashierName?: string; cashierId?: string; vehicleNumber?: string } = {
+    const payload: InvoicePDFPayload & {
+      cashierName?: string;
+      cashierId?: string;
+      vehicleNumber?: string;
+    } = {
       invoiceNumber: currentInvoiceNumber,
       invoiceDate,
       cashierName,
@@ -513,13 +550,11 @@ export default function GenerateInvoicePage() {
       remainingBalance,
     };
 
-    // Create supabase client for stock checks
     const supabase = createClient();
 
     try {
       setIsSaving(true);
 
-      // Pre-validate stock for all items with product_id before creating invoice
       const stockErrors: string[] = [];
       for (const item of items) {
         if (item.product_id && item.name.trim() && (Number(item.quantity) || 0) > 0) {
@@ -534,84 +569,119 @@ export default function GenerateInvoicePage() {
             const availableStock = product.stock_quantity || 0;
             const requestedQty = Number(item.quantity) || 0;
             if (availableStock < requestedQty) {
-              stockErrors.push(`${product.name}: Only ${availableStock} available, requested ${requestedQty}`);
+              stockErrors.push(
+                `${product.name}: Only ${availableStock} available, requested ${requestedQty}`
+              );
             }
           }
         }
       }
 
       if (stockErrors.length > 0) {
-        showAlert({ type: "error", title: "Insufficient Stock", message: "Cannot create invoice - Insufficient stock:\n" + stockErrors.join("\n") });
+        showAlert({
+          type: "error",
+          title: "Insufficient Stock",
+          message: "Cannot create invoice - Insufficient stock:\n" + stockErrors.join("\n"),
+        });
         return;
       }
 
       await createInvoice(payload);
 
-      // Reduce stock for each item that has a product_id
       for (const item of items) {
         if (item.product_id && item.name.trim() && (Number(item.quantity) || 0) > 0) {
           try {
             await reduceProductStock(item.product_id, Number(item.quantity) || 0);
           } catch (stockErr: any) {
-            console.error(`Failed to reduce stock for ${item.name}:`, {
-              message: stockErr?.message,
-              code: stockErr?.code,
-              details: stockErr?.details,
-              hint: stockErr?.hint,
-              name: stockErr?.name,
-            });
-            // This shouldn't happen since we pre-validated, but log if it does
+            console.error(`Failed to reduce stock for ${item.name}:`, stockErr?.message);
           }
         }
       }
 
       generateInvoicePDF(payload);
-      showAlert({ type: "success", title: "Success", message: "Invoice generated and saved successfully! Stock updated." });
+      showAlert({
+        type: "success",
+        title: "Success",
+        message: "Invoice generated and saved successfully! Stock updated.",
+      });
 
-      // Reset entire form for next invoice
       resetForm();
     } catch (error: any) {
-      showAlert({ type: "error", title: "Error", message: "Failed to save invoice: " + (error.message || "Unknown error") });
+      showAlert({
+        type: "error",
+        title: "Error",
+        message: "Failed to save invoice: " + (error.message || "Unknown error"),
+      });
     } finally {
       setIsSaving(false);
     }
   };
 
+  const renderProductDropdown = (dropdownKey: string, itemId?: string) => {
+    if (activeItemDropdownKey !== dropdownKey || filteredProducts.length === 0) {
+      return null;
+    }
+
+    return (
+      <div className="absolute left-0 top-full z-[9999] mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl dark:border-gray-700 dark:bg-gray-800">
+        {filteredProducts.map((prod) => (
+          <button
+            key={prod.id}
+            type="button"
+            onClick={() => handleSelectItem(itemId, prod)}
+            className="flex w-full items-start justify-between gap-2 rounded-lg px-3 py-2 text-left transition hover:bg-blue-50 dark:hover:bg-gray-700"
+          >
+            <span className="break-words text-sm font-medium text-gray-900 dark:text-white">
+              {prod.name}
+            </span>
+            {prod.selling_price !== null && prod.selling_price !== undefined && (
+              <span className="shrink-0 text-xs font-semibold text-blue-600 dark:text-blue-400">
+                ${Number(prod.selling_price).toFixed(2)}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+    );
+  };
+
+  const inputCls =
+    "w-full rounded-lg border border-gray-200 bg-white px-3.5 py-2.5 text-base text-gray-800 focus:border-blue-500 focus:outline-none sm:py-2 sm:text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white";
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageBreadcrumb pageTitle="Create Invoice" />
 
       <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
-        <div className="space-y-8 p-6">
+        <div className="space-y-6 p-4 sm:space-y-8 sm:p-6">
           {/* Top Meta Info (Invoice #, Date, Cashier) */}
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-3">
             <div>
-              <label className="mb-2 block text-md font-semibold text-gray-700 dark:text-gray-300">
+              <label className="mb-1.5 block text-sm font-semibold text-gray-700 dark:text-gray-300">
                 Invoice Number
               </label>
               <input
                 type="text"
                 value={invoiceNumber}
                 onChange={(e) => setInvoiceNumber(e.target.value)}
-                className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3.5 py-2 text-md text-gray-800 focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-base text-gray-800 focus:border-blue-500 focus:outline-none sm:py-2 sm:text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white"
               />
             </div>
 
             <div>
-              <label className="mb-2 block text-md font-semibold text-gray-700 dark:text-gray-300">
+              <label className="mb-1.5 block text-sm font-semibold text-gray-700 dark:text-gray-300">
                 Invoice Date
               </label>
               <input
                 type="date"
                 value={invoiceDate}
                 onChange={(e) => setInvoiceDate(e.target.value)}
-                className="w-full rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-md text-gray-800 focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                className="w-full rounded-lg border border-gray-200 bg-white px-3.5 py-2.5 text-base text-gray-800 focus:border-blue-500 focus:outline-none sm:py-2 sm:text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white"
               />
             </div>
 
-            {/* Cashier / Issuer Field */}
             <div>
-              <label className="mb-2 flex items-center gap-1.5 text-md font-semibold text-gray-700 dark:text-gray-300">
+              <label className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-gray-700 dark:text-gray-300">
                 <UserCheck className="h-4 w-4 text-blue-600" />
                 Cashier / Issued By
               </label>
@@ -620,33 +690,33 @@ export default function GenerateInvoicePage() {
                 readOnly
                 value={cashierName}
                 title="Current logged-in cashier"
-                className="w-full cursor-not-allowed rounded-lg border border-gray-200 bg-gray-100 px-3.5 py-2 text-md font-medium text-gray-700 select-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+                className="w-full cursor-not-allowed rounded-lg border border-gray-200 bg-gray-100 px-3.5 py-2.5 text-base font-medium text-gray-700 select-none sm:py-2 sm:text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
               />
             </div>
           </div>
 
           {/* Customer Details Container */}
-          <div className="rounded-xl border border-gray-100 bg-gray-50/50 p-5 dark:border-gray-800 dark:bg-gray-900/40">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="flex items-center gap-2 text-xl font-semibold text-gray-900 dark:text-white">
-                <User className="hidden md:block h-4 w-4 text-blue-600" />
+          <div className="rounded-xl border border-gray-100 bg-gray-50/50 p-4 sm:p-5 dark:border-gray-800 dark:bg-gray-900/40">
+            <div className="mb-4 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <h3 className="flex items-center gap-2 text-base font-semibold text-gray-900 sm:text-lg dark:text-white">
+                <User className="h-4 w-4 text-blue-600" />
                 Customer Information
               </h3>
 
               <button
                 type="button"
                 onClick={handleResetCustomerData}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 shadow-xs transition hover:bg-gray-100 hover:text-red-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-red-400"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-600 shadow-xs transition hover:bg-gray-100 hover:text-red-600 sm:w-auto sm:py-1.5 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-red-400"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reset Customer Data
               </button>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {/* Customer Name Autocomplete */}
               <div className="relative" ref={nameInputRef}>
-                <label className="mb-1 block text-md text-gray-500 dark:text-gray-400">
+                <label className="mb-1 block text-xs font-medium text-gray-600 sm:text-sm dark:text-gray-400">
                   Customer Name *
                 </label>
                 <div className="relative">
@@ -661,16 +731,15 @@ export default function GenerateInvoicePage() {
                         setActiveDropdown("name");
                       }
                     }}
-                    className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-md focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                    className={`${inputCls} pr-9`}
                   />
                   <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
                     <Search className="h-4 w-4" />
                   </span>
                 </div>
 
-                {/* Name Dropdown */}
                 {activeDropdown === "name" && filteredCustomers.length > 0 && (
-                  <div className="absolute left-0 top-full z-50 mt-1 max-h-64 w-full min-w-[280px] overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl dark:border-gray-700 dark:bg-gray-800">
+                  <div className="absolute left-0 top-full z-50 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl dark:border-gray-700 dark:bg-gray-800">
                     <div className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
                       Matching Customers
                     </div>
@@ -681,11 +750,9 @@ export default function GenerateInvoicePage() {
                         onClick={() => handleSelectCustomer(cust)}
                         className="flex w-full flex-col items-start rounded-lg px-3 py-2 text-left transition hover:bg-blue-50 dark:hover:bg-gray-700"
                       >
-                        <div className="flex w-full items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-gray-900 dark:text-white">
-                            {cust.name}
-                          </span>
-                        </div>
+                        <span className="text-sm font-semibold text-gray-900 dark:text-white">
+                          {cust.name}
+                        </span>
                         <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
                           {cust.phone && (
                             <span className="inline-flex items-center gap-1">
@@ -708,23 +775,24 @@ export default function GenerateInvoicePage() {
 
               {/* Vehicle Number */}
               <div>
-                <label className="mb-1 block text-md text-gray-500 dark:text-gray-400">
+                <label className="mb-1 block text-xs font-medium text-gray-600 sm:text-sm dark:text-gray-400">
                   Vehicle Registration No.
                 </label>
                 {loadingVehicles ? (
-                  <div className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-md text-gray-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-500">
+                  <div className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm text-gray-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-500">
                     Loading vehicles...
                   </div>
                 ) : customerVehicles.length > 0 ? (
                   <select
                     value={customerVehicleNumber}
                     onChange={(e) => setCustomerVehicleNumber(e.target.value.toUpperCase())}
-                    className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-md focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                    className={inputCls}
                   >
                     <option value="">Select a vehicle or type new...</option>
                     {customerVehicles.map((veh) => (
                       <option key={veh.id} value={veh.vehicle_number}>
-                        {veh.vehicle_number} {veh.make && `(${veh.make} ${veh.model || ""} ${veh.year || ""})`}
+                        {veh.vehicle_number}{" "}
+                        {veh.make && `(${veh.make} ${veh.model || ""} ${veh.year || ""})`}
                       </option>
                     ))}
                   </select>
@@ -734,14 +802,14 @@ export default function GenerateInvoicePage() {
                     placeholder="e.g. WP CAA-1234"
                     value={customerVehicleNumber}
                     onChange={(e) => setCustomerVehicleNumber(e.target.value.toUpperCase())}
-                    className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-md focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                    className={inputCls}
                   />
                 )}
               </div>
 
               {/* Email Address */}
               <div>
-                <label className="mb-1 block text-md text-gray-500 dark:text-gray-400">
+                <label className="mb-1 block text-xs font-medium text-gray-600 sm:text-sm dark:text-gray-400">
                   Email Address
                 </label>
                 <input
@@ -749,13 +817,13 @@ export default function GenerateInvoicePage() {
                   placeholder="customer@example.com"
                   value={customerEmail}
                   onChange={(e) => setCustomerEmail(e.target.value)}
-                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-md focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                  className={inputCls}
                 />
               </div>
 
               {/* Phone Number */}
               <div>
-                <label className="mb-1 block text-md text-gray-500 dark:text-gray-400">
+                <label className="mb-1 block text-xs font-medium text-gray-600 sm:text-sm dark:text-gray-400">
                   Phone Number
                 </label>
                 <input
@@ -763,19 +831,131 @@ export default function GenerateInvoicePage() {
                   placeholder="+94 77 000 0000"
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
-                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-md focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                  className={inputCls}
                 />
               </div>
             </div>
           </div>
 
-          {/* Line Items Table */}
+          {/* Line Items */}
           <div>
-            <h3 className="mb-3 text-md font-semibold text-gray-900 dark:text-white">
+            <h3 className="mb-3 text-base font-semibold text-gray-900 dark:text-white">
               Invoice Items
             </h3>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-md">
+
+            {/* MOBILE VIEW: Stacked cards so full Item Description wraps and is 100% visible */}
+            <div className="space-y-3 md:hidden">
+              {items.map((item, idx) => {
+                const mobileKey = `mobile-${item.id || idx}`;
+                return (
+                  <div
+                    key={mobileKey}
+                    className="rounded-xl border border-gray-200 bg-gray-50/60 p-3.5 dark:border-gray-800 dark:bg-gray-900/40"
+                  >
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                        Item #{idx + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveItem(item.id)}
+                        disabled={items.length === 1}
+                        aria-label="Remove item"
+                        className="rounded-lg p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30 dark:hover:bg-red-900/20 dark:hover:text-red-400"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    {/* Full-width multi-line Item Description */}
+                    <div
+                      className="relative mb-3"
+                      ref={(el) => {
+                        itemInputRefs.current[mobileKey] = el;
+                      }}
+                    >
+                      <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                        Item Description
+                      </label>
+                      <div className="relative">
+                        <AutoResizeTextarea
+                          placeholder="Item name / vehicle service..."
+                          value={item.name}
+                          onChange={(val) =>
+                            handleFilterItems(mobileKey, item.id, val)
+                          }
+                          onFocus={() => {
+                            if (
+                              item.name.trim().length > 0 &&
+                              filteredProducts.length > 0
+                            ) {
+                              setActiveItemDropdownKey(mobileKey);
+                            }
+                          }}
+                        />
+                        <span className="pointer-events-none absolute right-3 top-2.5 text-gray-400">
+                          <Search className="h-4 w-4" />
+                        </span>
+                      </div>
+                      {renderProductDropdown(mobileKey, item.id)}
+                    </div>
+
+                    {/* Qty, Unit Price & Total */}
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                          Qty
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          placeholder="Qty"
+                          value={item.quantity}
+                          onChange={(e) =>
+                            handleItemChange(item.id, "quantity", e.target.value)
+                          }
+                          className="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-2 text-base text-gray-800 placeholder-gray-400 focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white dark:placeholder-gray-600"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                          Price ($)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="0.00"
+                          value={item.unitPrice}
+                          onChange={(e) =>
+                            handleItemChange(item.id, "unitPrice", e.target.value)
+                          }
+                          className="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-2 text-base text-gray-800 placeholder-gray-400 focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white dark:placeholder-gray-600"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                          Total ($)
+                        </label>
+                        <div className="flex h-[42px] items-center rounded-lg border border-gray-200 bg-gray-100 px-2.5 text-sm font-semibold text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                          $
+                          {(
+                            (Number(item.quantity) || 0) *
+                            (Number(item.unitPrice) || 0)
+                          ).toFixed(2)}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* DESKTOP VIEW: Standard Table */}
+            <div className="hidden overflow-visible md:block">
+              <table className="w-full text-left text-sm">
                 <thead className="border-b border-gray-200 bg-gray-50 uppercase text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
                   <tr>
                     <th className="min-w-[200px] px-4 py-3">Item Description</th>
@@ -786,97 +966,83 @@ export default function GenerateInvoicePage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {items.map((item) => (
-                    <tr key={item.id}>
-                      <td className="px-4 py-3">
-                        <div
-                          className="relative"
-                          ref={(el) => {
-                            if (item.id) itemInputRefs.current[item.id] = el;
-                          }}
-                        >
-                          <input
-                            type="text"
-                            placeholder="Item name / vehicle service..."
-                            value={item.name}
-                            onChange={(e) =>
-                              handleFilterItems(item.id, e.target.value)
-                            }
-                            onFocus={() => {
-                              if (item.name.trim().length > 0 && filteredProducts.length > 0) {
-                                setActiveItemDropdownId(item.id || null);
-                              }
+                  {items.map((item, idx) => {
+                    const desktopKey = `desktop-${item.id || idx}`;
+                    return (
+                      <tr key={desktopKey}>
+                        <td className="px-4 py-3 align-top">
+                          <div
+                            className="relative"
+                            ref={(el) => {
+                              itemInputRefs.current[desktopKey] = el;
                             }}
-                            className="w-full rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-md focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                          >
+                            <AutoResizeTextarea
+                              placeholder="Item name / vehicle service..."
+                              value={item.name}
+                              onChange={(val) =>
+                                handleFilterItems(desktopKey, item.id, val)
+                              }
+                              onFocus={() => {
+                                if (
+                                  item.name.trim().length > 0 &&
+                                  filteredProducts.length > 0
+                                ) {
+                                  setActiveItemDropdownKey(desktopKey);
+                                }
+                              }}
+                            />
+                            <span className="pointer-events-none absolute right-3 top-2 text-gray-400">
+                              <Search className="h-4 w-4" />
+                            </span>
+                            {renderProductDropdown(desktopKey, item.id)}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 align-top">
+                          <input
+                            type="number"
+                            min="1"
+                            placeholder="Qty"
+                            value={item.quantity}
+                            onChange={(e) =>
+                              handleItemChange(item.id, "quantity", e.target.value)
+                            }
+                            className="w-full rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm placeholder-gray-400 focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white dark:placeholder-gray-600"
                           />
-                          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
-                            <Search className="h-4 w-4" />
-                          </span>
-
-                          {/* Item Dropdown */}
-                          {activeItemDropdownId === item.id && filteredProducts.length > 0 && (
-                            <div className="absolute left-0 top-full z-[9999] mt-1 max-h-64 w-full min-w-[200px] overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 shadow-lg dark:border-gray-700 dark:bg-gray-800">
-                              {filteredProducts.map((prod) => (
-                                <button
-                                  key={prod.id}
-                                  type="button"
-                                  onClick={() => handleSelectItem(item.id, prod)}
-                                  className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left transition hover:bg-blue-50 dark:hover:bg-gray-700"
-                                >
-                                  <span className="text-sm font-medium text-gray-900 dark:text-white">
-                                    {prod.name}
-                                  </span>
-                                  {prod.selling_price !== null && prod.selling_price !== undefined && (
-                                    <span className="text-xs font-semibold text-blue-600 dark:text-blue-400">
-                                      ${Number(prod.selling_price).toFixed(2)}
-                                    </span>
-                                  )}
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <input
-                          type="number"
-                          min="1"
-                          placeholder="Qty"
-                          value={item.quantity}
-                          onChange={(e) =>
-                            handleItemChange(item.id, "quantity", e.target.value)
-                          }
-                          className="w-full rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-md placeholder-gray-400 focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white dark:placeholder-gray-600"
-                        />
-                      </td>
-                      <td className="px-4 py-3">
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          placeholder="0.00"
-                          value={item.unitPrice}
-                          onChange={(e) =>
-                            handleItemChange(item.id, "unitPrice", e.target.value)
-                          }
-                          className="w-full rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-md placeholder-gray-400 focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white dark:placeholder-gray-600"
-                        />
-                      </td>
-                      <td className="px-4 py-3 font-semibold text-gray-800 dark:text-gray-200">
-                        ${((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0)).toFixed(2)}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveItem(item.id)}
-                          disabled={items.length === 1}
-                          className="text-gray-400 hover:text-red-600 disabled:opacity-30 dark:hover:text-red-400"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="px-4 py-3 align-top">
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            placeholder="0.00"
+                            value={item.unitPrice}
+                            onChange={(e) =>
+                              handleItemChange(item.id, "unitPrice", e.target.value)
+                            }
+                            className="w-full rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm placeholder-gray-400 focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white dark:placeholder-gray-600"
+                          />
+                        </td>
+                        <td className="px-4 py-3 pt-4 align-top font-semibold text-gray-800 dark:text-gray-200">
+                          $
+                          {(
+                            (Number(item.quantity) || 0) *
+                            (Number(item.unitPrice) || 0)
+                          ).toFixed(2)}
+                        </td>
+                        <td className="px-4 py-3 pt-4 text-center align-top">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveItem(item.id)}
+                            disabled={items.length === 1}
+                            className="text-gray-400 hover:text-red-600 disabled:opacity-30 dark:hover:text-red-400"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -884,24 +1050,28 @@ export default function GenerateInvoicePage() {
             <button
               type="button"
               onClick={handleAddItem}
-              disabled={activeItemDropdownId !== null}
-              className={`mt-3 inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3.5 py-1.5 text-md font-medium text-gray-700 transition dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 ${activeItemDropdownId !== null ? "cursor-not-allowed opacity-50" : "hover:bg-gray-50"}`}
+              disabled={activeItemDropdownKey !== null}
+              className={`mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3.5 py-2.5 text-sm font-medium text-gray-700 transition sm:w-auto sm:py-1.5 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 ${
+                activeItemDropdownKey !== null
+                  ? "cursor-not-allowed opacity-50"
+                  : "hover:bg-gray-50"
+              }`}
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-4 w-4" />
               Add Item
             </button>
           </div>
 
           {/* Payment & Summary */}
-          <div className="grid grid-cols-1 gap-8 border-t border-gray-100 pt-6 dark:border-gray-800 md:grid-cols-2">
-            <div className="space-y-4 rounded-xl border border-gray-100 bg-gray-50/50 p-5 dark:border-gray-800 dark:bg-gray-900/40">
-              <h3 className="flex items-center gap-2 text-md font-semibold text-gray-900 dark:text-white">
+          <div className="grid grid-cols-1 gap-6 border-t border-gray-100 pt-6 sm:gap-8 md:grid-cols-2 dark:border-gray-800">
+            <div className="space-y-4 rounded-xl border border-gray-100 bg-gray-50/50 p-4 sm:p-5 dark:border-gray-800 dark:bg-gray-900/40">
+              <h3 className="flex items-center gap-2 text-base font-semibold text-gray-900 dark:text-white">
                 <CreditCard className="h-4 w-4 text-blue-600" />
                 Payment Status
               </h3>
 
               <div>
-                <label className="mb-1 block text-md text-gray-500 dark:text-gray-400">
+                <label className="mb-1 block text-xs font-medium text-gray-600 sm:text-sm dark:text-gray-400">
                   Payment Status
                 </label>
                 <select
@@ -911,7 +1081,7 @@ export default function GenerateInvoicePage() {
                       e.target.value as "Paid" | "Unpaid" | "Partial"
                     )
                   }
-                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-md focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                  className={inputCls}
                 >
                   <option value="Unpaid">Unpaid</option>
                   <option value="Partial">Partial / Half Payment</option>
@@ -921,7 +1091,7 @@ export default function GenerateInvoicePage() {
 
               {paymentStatus === "Partial" && (
                 <div>
-                  <label className="mb-1 block text-md text-gray-500 dark:text-gray-400">
+                  <label className="mb-1 block text-xs font-medium text-gray-600 sm:text-sm dark:text-gray-400">
                     Paid Amount ($)
                   </label>
                   <input
@@ -935,21 +1105,21 @@ export default function GenerateInvoicePage() {
                         e.target.value === "" ? "" : parseFloat(e.target.value) || 0
                       )
                     }
-                    className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-md placeholder-gray-400 focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:placeholder-gray-600"
+                    className={`${inputCls} placeholder-gray-400 dark:placeholder-gray-600`}
                   />
                 </div>
               )}
             </div>
 
-            <div className="space-y-3">
-              <div className="flex justify-between text-md text-gray-600 dark:text-gray-400">
+            <div className="space-y-3 rounded-xl border border-gray-100 bg-gray-50/30 p-4 sm:border-0 sm:bg-transparent sm:p-0 dark:border-gray-800">
+              <div className="flex justify-between text-sm text-gray-600 dark:text-gray-400">
                 <span>Subtotal</span>
                 <span className="font-semibold text-gray-900 dark:text-white">
                   ${subtotal.toFixed(2)}
                 </span>
               </div>
 
-              <div className="flex items-center justify-between text-md text-gray-600 dark:text-gray-400">
+              <div className="flex items-center justify-between text-sm text-gray-600 dark:text-gray-400">
                 <span>Tax Rate (%)</span>
                 <input
                   type="number"
@@ -961,11 +1131,11 @@ export default function GenerateInvoicePage() {
                       e.target.value === "" ? "" : parseFloat(e.target.value) || 0
                     )
                   }
-                  className="w-20 rounded border border-gray-200 bg-white px-2 py-1 text-right text-md placeholder-gray-400 focus:border-blue-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white dark:placeholder-gray-600"
+                  className="w-24 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-right text-base placeholder-gray-400 focus:border-blue-500 focus:outline-none sm:w-20 sm:py-1 sm:text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white dark:placeholder-gray-600"
                 />
               </div>
 
-              <div className="flex items-center justify-between text-md text-gray-600 dark:text-gray-400">
+              <div className="flex items-center justify-between text-sm text-gray-600 dark:text-gray-400">
                 <span>Discount ($)</span>
                 <input
                   type="number"
@@ -977,19 +1147,19 @@ export default function GenerateInvoicePage() {
                       e.target.value === "" ? "" : parseFloat(e.target.value) || 0
                     )
                   }
-                  className="w-24 rounded border border-gray-200 bg-white px-2 py-1 text-right text-md placeholder-gray-400 focus:border-blue-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white dark:placeholder-gray-600"
+                  className="w-28 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-right text-base placeholder-gray-400 focus:border-blue-500 focus:outline-none sm:w-24 sm:py-1 sm:text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white dark:placeholder-gray-600"
                 />
               </div>
 
               <div className="border-t border-gray-200 pt-3 dark:border-gray-700">
-                <div className="flex justify-between text-md font-bold text-gray-900 dark:text-white">
+                <div className="flex justify-between text-base font-bold text-gray-900 dark:text-white">
                   <span>Grand Total</span>
                   <span>${grandTotal.toFixed(2)}</span>
                 </div>
               </div>
 
               {paymentStatus === "Partial" && (
-                <div className="flex justify-between text-md font-medium text-amber-600 dark:text-amber-400">
+                <div className="flex justify-between text-sm font-medium text-amber-600 dark:text-amber-400">
                   <span>Remaining Due</span>
                   <span>${remainingBalance.toFixed(2)}</span>
                 </div>
@@ -998,18 +1168,18 @@ export default function GenerateInvoicePage() {
           </div>
 
           {/* Submission Bar */}
-          <div className="flex justify-end gap-3 border-t border-gray-100 pt-6 dark:border-gray-800">
+          <div className="flex flex-col-reverse gap-3 border-t border-gray-100 pt-6 sm:flex-row sm:justify-end dark:border-gray-800">
             <button
               type="button"
-              className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-md font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+              className="w-full rounded-lg border border-gray-300 bg-white px-5 py-3 text-sm font-medium text-gray-700 hover:bg-gray-50 sm:w-auto sm:py-2.5 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
             >
               Save as Draft
             </button>
             <button
               type="button"
               onClick={handleGenerateAndSave}
-              disabled={isSaving}
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-md font-medium text-white shadow-md transition hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:opacity-50 dark:focus:ring-blue-800"
+              disabled={isSaving || creatingCustomer || creatingVehicle}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-3 text-sm font-medium text-white shadow-md transition hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:opacity-50 sm:w-auto sm:py-2.5 dark:focus:ring-blue-800"
             >
               <Download className="h-4 w-4" />
               {isSaving ? "Saving..." : "Generate & Download PDF"}
