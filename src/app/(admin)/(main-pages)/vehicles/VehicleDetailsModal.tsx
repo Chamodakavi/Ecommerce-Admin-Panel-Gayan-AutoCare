@@ -188,7 +188,7 @@ export default function VehicleDetailsModal({
                               {inv.items.map((item, idx) => (
                                 <span
                                   key={idx}
-                                  className="rounded bg-gray-100 px-2 py-0.5 text-[10px] text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+                                  className="rounded bg-gray-100 px-2 py-0.5 text-[14px] text-gray-600 dark:bg-gray-800 dark:text-gray-300"
                                 >
                                   {item.product_name || item.name || "Service"} x {item.quantity || 1}
                                 </span>
