@@ -144,7 +144,7 @@ const AppHeader: React.FC = () => {
           <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-end">
             <div className="flex items-center gap-2">
               <ThemeToggleButton />
-              <NotificationDropdown />
+              {/* <NotificationDropdown /> */}
             </div>
             <div className="h-6 w-px bg-gray-200 dark:bg-gray-800" />
             <UserDropdown />
