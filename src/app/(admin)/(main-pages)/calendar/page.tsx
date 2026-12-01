@@ -9,10 +9,14 @@ export const metadata: Metadata = {
     "This is Next.js Calender page for TailAdmin  Tailwind CSS Admin Dashboard Template",
   // other metadata
 };
+
 export default function page() {
   return (
     <div>
-      <PageBreadcrumb pageTitle="Calendar" />
+      {/* Hidden on phones so the calendar gets the full screen, like the Google Calendar app */}
+      <div className="hidden md:block">
+        <PageBreadcrumb pageTitle="Calendar" />
+      </div>
       <Calendar />
     </div>
   );
