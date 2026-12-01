@@ -14,7 +14,7 @@ SUPABASE_URL = (
     or os.getenv("SUPABASE_URL")
 )
 SUPABASE_KEY = (
-    os.getenv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY")
+    os.getenv("NEXT_PUBLIC_SUPABASE_ANON_KEY")
     or os.getenv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY")
     or os.getenv("SUPABASE_ANON_KEY")
 )
