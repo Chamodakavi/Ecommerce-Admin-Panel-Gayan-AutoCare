@@ -7,7 +7,6 @@ export interface CoworkerPayload {
   first_name: string;
   last_name: string;
   email: string;
-  password?: string;
   phone?: string | null;
   job_title?: string | null;
   status?: "Active" | "Inactive" | string;

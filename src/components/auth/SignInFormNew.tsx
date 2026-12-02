@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
@@ -29,17 +30,7 @@ const handleSubmit = async (e: React.FormEvent) => {
     setLoading(true);
     const sessionUser = await authenticateUser(email, password);
 
-    if (typeof window !== "undefined") {
-      // 1. Save local state
-      localStorage.setItem("user_session", JSON.stringify(sessionUser));
-
-      // 2. Set cookie for Next.js middleware (7 days lifespan)
-      document.cookie = `user_session=${encodeURIComponent(
-        JSON.stringify(sessionUser)
-      )}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax`;
-    }
-
-    // 3. Navigate to dashboard
+    // Navigate to dashboard
     window.location.replace("/dashboard");
   } catch (err: any) {
     setErrorMessage(err.message || "Invalid credentials.");
@@ -112,6 +103,14 @@ const handleSubmit = async (e: React.FormEvent) => {
                 </div>
 
                 <div className="pt-2">
+                  <div className="flex justify-end">
+                    <Link
+                      href="/forgot-password"
+                      className="text-xs text-brand-500 hover:text-brand-600 dark:text-brand-400 hover:underline"
+                    >
+                      Forgot Password?
+                    </Link>
+                  </div>
                   <Button
                     className="w-full"
                     size="sm"

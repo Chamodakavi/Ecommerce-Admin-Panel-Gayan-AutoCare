@@ -1,8 +1,35 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { createServerClient } from "@supabase/ssr";
 
-export function middleware(request: NextRequest) {
-  const sessionCookie = request.cookies.get("user_session")?.value;
+export async function middleware(request: NextRequest) {
+  let response = NextResponse.next({
+    request: {
+      headers: request.headers,
+    },
+  });
+
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name, value, options }) => {
+            response.cookies.set(name, value, options);
+          });
+        },
+      },
+    }
+  );
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
   const { pathname } = request.nextUrl;
 
   const isAuthPage = pathname.startsWith("/signin");
@@ -16,31 +43,39 @@ export function middleware(request: NextRequest) {
     pathname.startsWith("/invoice");
 
   // 1. Unauthenticated users -> redirect to /signin
-  if (isProtectedPage && !sessionCookie) {
+  if (isProtectedPage && !user) {
     return NextResponse.redirect(new URL("/signin", request.url));
   }
 
   // 2. Authenticated users on /signin -> redirect to /dashboard
-  if (isAuthPage && sessionCookie) {
+  if (isAuthPage && user) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
   // 3. Block co-workers from Sales and Profile routes
-  if (sessionCookie) {
+  if (user) {
     try {
-      const user = JSON.parse(decodeURIComponent(sessionCookie));
+      const { data: profile } = await supabase
+        .from("owner_profile")
+        .select("account_type")
+        .eq("email", user.email)
+        .maybeSingle();
+
+      const isOwner =
+        profile?.account_type?.toLowerCase() === "owner";
+
       const isOwnerOnlyRoute =
         pathname.startsWith("/sales") || pathname.startsWith("/profile");
 
-      if (user.account_type === "coworker" && isOwnerOnlyRoute) {
+      if (!isOwner && isOwnerOnlyRoute) {
         return NextResponse.redirect(new URL("/dashboard", request.url));
       }
     } catch (e) {
-      console.error("Middleware session parsing failed:", e);
+      console.error("Middleware profile check failed:", e);
     }
   }
 
-  return NextResponse.next();
+  return response;
 }
 
 export const config = {
