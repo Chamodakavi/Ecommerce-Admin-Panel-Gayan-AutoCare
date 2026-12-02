@@ -15,7 +15,7 @@ import Button from "@/components/ui/button/Button";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import ImageUpload from "@/components/common/ImageUpload";
-import { Pencil, Trash2, UserPlus, Loader2, RefreshCw, Eye, EyeOff, Lock } from "lucide-react";
+import { Pencil, Trash2, UserPlus, Loader2, RefreshCw } from "lucide-react";
 
 export default function CoworkersPage() {
   const [coworkers, setCoworkers] = useState<Coworker[]>([]);
@@ -34,8 +34,6 @@ export default function CoworkersPage() {
   const [jobTitle, setJobTitle] = useState("");
   const [status, setStatus] = useState("Active");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [phone, setPhone] = useState("");
   const [bio, setBio] = useState("");
   const [country, setCountry] = useState("Sri Lanka");
@@ -69,8 +67,6 @@ export default function CoworkersPage() {
     setJobTitle("");
     setStatus("Active");
     setEmail("");
-    setPassword("");
-    setShowPassword(false);
     setPhone("");
     setBio("");
     setCountry("Sri Lanka");
@@ -92,8 +88,6 @@ export default function CoworkersPage() {
     setJobTitle(worker.job_title || "");
     setStatus(worker.status || "Active");
     setEmail(worker.email || "");
-    setPassword(worker.password || "");
-    setShowPassword(false);
     setPhone(worker.phone || "");
     setBio(worker.bio || "");
     setCountry(worker.country || "Sri Lanka");
@@ -116,11 +110,6 @@ export default function CoworkersPage() {
       return;
     }
 
-    if (!editingCoworker && !password.trim()) {
-      alert("Password is required for new co-workers.");
-      return;
-    }
-
     const payload: CoworkerPayload = {
       avatar_url: avatarUrl || null,
       first_name: firstName.trim(),
@@ -128,7 +117,6 @@ export default function CoworkersPage() {
       job_title: jobTitle.trim() || "Staff Member",
       status: status,
       email: email.trim(),
-      password: password.trim(),
       phone: phone.trim() || null,
       bio: bio.trim() || null,
       country: country.trim() || "Sri Lanka",
@@ -332,14 +320,6 @@ export default function CoworkersPage() {
                         </div>
                         <div>
                           <span className="block text-xs text-gray-500 dark:text-gray-400">
-                            Account Password
-                          </span>
-                          <span className="font-mono text-sm font-medium tracking-wider text-gray-800 dark:text-gray-200">
-                            ••••••••••••
-                          </span>
-                        </div>
-                        <div>
-                          <span className="block text-xs text-gray-500 dark:text-gray-400">
                             Role / Title
                           </span>
                           <span className="font-medium text-gray-800 dark:text-gray-200">
@@ -441,34 +421,6 @@ export default function CoworkersPage() {
                     onChange={(e) => setEmail(e.target.value)}
                     required
                   />
-                </div>
-
-                <div>
-                  <Label>Account Password {editingCoworker ? "" : "*"}</Label>
-                  <div className="relative">
-                    <Input
-                      type={showPassword ? "text" : "password"}
-                      value={password}
-                      placeholder={
-                        editingCoworker
-                          ? "Leave blank to keep unchanged"
-                          : "Enter strong password"
-                      }
-                      onChange={(e) => setPassword(e.target.value)}
-                      required={!editingCoworker}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
-                    >
-                      {showPassword ? (
-                        <EyeOff className="h-4 w-4" />
-                      ) : (
-                        <Eye className="h-4 w-4" />
-                      )}
-                    </button>
-                  </div>
                 </div>
 
                 <div>

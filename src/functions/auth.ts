@@ -13,6 +13,11 @@ export interface AuthSessionUser {
   avatar_url?: string | null;
 }
 
+/**
+ * Authenticate a user using Supabase Auth (signInWithPassword).
+ * On success, fetches the matching profile from owner_profile or coworkers
+ * and returns combined auth + profile data.
+ */
 export async function authenticateUser(
   email: string,
   password: string
@@ -20,12 +25,25 @@ export async function authenticateUser(
   const cleanEmail = email.trim().toLowerCase();
   const cleanPassword = password.trim();
 
-  // 1. Check Owner Table
+  // 1. Sign in via Supabase Auth (verifies password against auth.users)
+  const { data: authData, error: authError } =
+    await supabase.auth.signInWithPassword({
+      email: cleanEmail,
+      password: cleanPassword,
+    });
+
+  if (authError || !authData.user) {
+    throw new Error(
+      authError?.message ||
+        "Invalid email or password. Please verify your credentials."
+    );
+  }
+
+  // 2. Look up owner profile by email
   const { data: owner } = await supabase
     .from("owner_profile")
     .select("*")
     .eq("email", cleanEmail)
-    .eq("password", cleanPassword)
     .maybeSingle();
 
   if (owner) {
@@ -34,24 +52,26 @@ export async function authenticateUser(
       email: owner.email,
       first_name: owner.first_name,
       last_name: owner.last_name,
-      display_name: owner.display_name || `${owner.first_name} ${owner.last_name}`,
+      display_name:
+        owner.display_name || `${owner.first_name} ${owner.last_name}`,
       role: owner.role || "Owner",
       account_type: "owner",
       avatar_url: owner.avatar_url,
     };
   }
 
-  // 2. Check Coworkers Table
+  // 3. Look up coworker profile by email
   const { data: coworker } = await supabase
     .from("coworkers")
     .select("*")
     .eq("email", cleanEmail)
-    .eq("password", cleanPassword)
     .maybeSingle();
 
   if (coworker) {
     if (coworker.status === "Inactive") {
-      throw new Error("Your account is currently inactive. Please contact the administrator.");
+      throw new Error(
+        "Your account is currently inactive. Please contact the administrator."
+      );
     }
 
     return {
@@ -66,38 +86,52 @@ export async function authenticateUser(
     };
   }
 
-  throw new Error("Invalid email or password. Please verify your credentials.");
+  // 4. Auth user exists but no matching profile found
+  throw new Error(
+    "No profile found for this account. Please contact the administrator."
+  );
 }
 
 /**
  * Checks whether the currently signed-in user is a Store Owner.
- * Reads directly from the user_session key in localStorage and cookies.
+ * Uses Supabase Auth session and looks up the user's profile in the database.
  */
-export function isCurrentUserOwner(): boolean {
+export async function isCurrentUserOwner(): Promise<boolean> {
   if (typeof window === "undefined") return false;
 
   try {
-    // 1. Check localStorage['user_session']
-    const storedSession = localStorage.getItem("user_session");
-    if (storedSession) {
-      const parsed = JSON.parse(storedSession);
-      const isOwnerAccount = parsed?.account_type?.toLowerCase() === "owner";
-      const isOwnerRole = parsed?.role?.toLowerCase()?.includes("owner");
-      if (isOwnerAccount || isOwnerRole) return true;
+    const supabase = createClient();
+
+    // Get the current Supabase Auth session
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+
+    if (!session?.user) return false;
+
+    const userEmail = session.user.email;
+    if (!userEmail) return false;
+
+    // Check owner_profile first (uses 'role' column)
+    const { data: ownerProfile } = await supabase
+      .from("owner_profile")
+      .select("role")
+      .eq("email", userEmail.toLowerCase())
+      .maybeSingle();
+
+    if (ownerProfile) {
+      return ownerProfile.role?.toLowerCase() === "owner";
     }
 
-    // 2. Check document.cookie['user_session']
-    const getCookie = (name: string) => {
-      const match = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
-      return match ? decodeURIComponent(match[2]) : null;
-    };
+    // Check coworkers table
+    const { data: coworkerProfile } = await supabase
+      .from("coworkers")
+      .select("email")
+      .eq("email", userEmail.toLowerCase())
+      .maybeSingle();
 
-    const cookieSession = getCookie("user_session");
-    if (cookieSession) {
-      const parsedCookie = JSON.parse(cookieSession);
-      const isOwnerAccount = parsedCookie?.account_type?.toLowerCase() === "owner";
-      const isOwnerRole = parsedCookie?.role?.toLowerCase()?.includes("owner");
-      if (isOwnerAccount || isOwnerRole) return true;
+    if (coworkerProfile) {
+      return false;
     }
 
     return false;

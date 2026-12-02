@@ -70,7 +70,10 @@ export default function ProductsPage() {
   const [isOwner, setIsOwner] = useState(false);
 
   useEffect(() => {
-    setIsOwner(isCurrentUserOwner());
+    async function loadOwnerStatus() {
+      setIsOwner(await isCurrentUserOwner());
+    }
+    loadOwnerStatus();
   }, []);
 
   // =========================================================

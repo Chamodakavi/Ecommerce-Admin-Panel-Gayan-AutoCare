@@ -41,7 +41,10 @@ export default function BilledInvoicesPage() {
   useEffect(() => {
     fetchInvoices();
     fetchProductDirectory();
-    setIsOwner(isCurrentUserOwner());
+    async function loadOwnerStatus() {
+      setIsOwner(await isCurrentUserOwner());
+    }
+    loadOwnerStatus();
   }, []);
 
   const fetchInvoices = async () => {
@@ -185,7 +188,7 @@ export default function BilledInvoicesPage() {
   };
 
   // Download PDF Handler
-  const handleDownloadPDF = (e: React.MouseEvent, inv: StoredInvoice) => {
+  const handleDownloadPDF = async (e: React.MouseEvent, inv: StoredInvoice) => {
     e.stopPropagation();
     const payload: InvoicePDFPayload & { cashierName?: string } = {
       invoiceNumber: inv.invoice_number,
@@ -205,7 +208,7 @@ export default function BilledInvoicesPage() {
       remainingBalance: Number(inv.remaining_balance) || 0,
     };
 
-    generateInvoicePDF(payload);
+    await generateInvoicePDF(payload);
   };
 
   return (

@@ -82,7 +82,7 @@ export async function getStorefrontConfig(): Promise<StorefrontPayload> {
  * Save storefront settings (Only allowed if isCurrentUserOwner() is true)
  */
 export async function saveStorefrontConfig(payload: StorefrontPayload): Promise<void> {
-  if (!isCurrentUserOwner()) {
+  if (!(await isCurrentUserOwner())) {
     throw new Error("Permission denied. Only the Store Owner can edit storefront settings.");
   }
 

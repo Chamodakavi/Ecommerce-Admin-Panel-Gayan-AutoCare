@@ -91,7 +91,6 @@ CREATE TABLE IF NOT EXISTS public.coworkers (
     first_name VARCHAR(100) NOT NULL,
     last_name VARCHAR(100) NOT NULL,
     email VARCHAR(255) UNIQUE NOT NULL,
-    password VARCHAR(255) NOT NULL DEFAULT 'ChangeMe123!',
     phone VARCHAR(50),
     job_title VARCHAR(100) DEFAULT 'Staff Member',
     status VARCHAR(50) DEFAULT 'Active',
@@ -112,7 +111,6 @@ CREATE TABLE IF NOT EXISTS public.owner_profile (
     last_name VARCHAR(100) NOT NULL,
     display_name VARCHAR(150),
     email VARCHAR(255) UNIQUE NOT NULL,
-    password VARCHAR(255) NOT NULL,
     role VARCHAR(100) DEFAULT 'Store Owner',
     phone VARCHAR(50),
     bio TEXT,
@@ -217,7 +215,7 @@ To prevent the Supabase database from pausing due to inactivity:
 
 **Security & Production Hardening**
 
--   **Password Hashing:** Currently, passwords are saved and compared as plain text in the database. Implement `bcrypt` or Supabase Auth's native credential handling so credentials are never stored directly in raw text.
+-   **Password Hashing:** Passwords are managed via Supabase Auth's native credential handling. Credentials are never stored directly in raw text. Users can reset their password via the "Forgot Password" flow using email-based recovery links.
 
 -   **Granular Database RLS Policies:** Replace the open policy (`USING (true) WITH CHECK (true)`) with policies checking JWT tokens or role headers so co-workers cannot manipulate database records directly using the Supabase public anon key.
 

@@ -113,9 +113,11 @@ export default function GenerateInvoicePage() {
   const [creatingVehicle, setCreatingVehicle] = useState(false);
 
   // Payment & Calculation States
-  const [paymentStatus, setPaymentStatus] = useState<
-    "Paid" | "Unpaid" | "Partial"
-  >("Unpaid");
+  const [paymentStatus, setPaymentStatus] = useState<(
+    | "Paid"
+    | "Unpaid"
+    | "Partial"
+  ) | null>(null);
   const [paidAmount, setPaidAmount] = useState<number | "">("");
   const [taxRate, setTaxRate] = useState<number | "">("");
   const [discount, setDiscount] = useState<number | "">("");
@@ -262,7 +264,7 @@ export default function GenerateInvoicePage() {
     setInvoiceNumber(generateNewInvoiceNumber());
     setInvoiceDate(new Date().toISOString().split("T")[0]);
 
-    setPaymentStatus("Unpaid");
+    setPaymentStatus(null);
     setPaidAmount("");
     setTaxRate("");
     setDiscount("");
@@ -526,6 +528,15 @@ export default function GenerateInvoicePage() {
       }
     }
 
+    if (!paymentStatus) {
+      showAlert({
+        type: "error",
+        title: "Payment Status Required",
+        message: "Please select a payment status before generating the invoice.",
+      });
+      return;
+    }
+
     const payload: InvoicePDFPayload & {
       cashierName?: string;
       cashierId?: string;
@@ -598,7 +609,7 @@ export default function GenerateInvoicePage() {
         }
       }
 
-      generateInvoicePDF(payload);
+      await generateInvoicePDF(payload);
       showAlert({
         type: "success",
         title: "Success",
@@ -1075,14 +1086,18 @@ export default function GenerateInvoicePage() {
                   Payment Status
                 </label>
                 <select
-                  value={paymentStatus}
+                  value={paymentStatus ?? ""}
                   onChange={(e) =>
                     setPaymentStatus(
-                      e.target.value as "Paid" | "Unpaid" | "Partial"
+                      (e.target.value as
+                        | "Paid"
+                        | "Unpaid"
+                        | "Partial") || null
                     )
                   }
                   className={inputCls}
                 >
+                  <option value="">Select Status</option>
                   <option value="Unpaid">Unpaid</option>
                   <option value="Partial">Partial / Half Payment</option>
                   <option value="Paid">Fully Paid</option>

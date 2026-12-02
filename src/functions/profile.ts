@@ -17,7 +17,6 @@ export interface OwnerProfile {
   city_state?: string | null;
   postal_code?: string | null;
   tax_id?: string | null;
-  password?: string;
   created_at?: string;
   updated_at?: string;
 }
@@ -51,21 +50,3 @@ export async function updateOwnerProfile(id: string, payload: Partial<OwnerProfi
 }
 
 // Authenticate owner credentials against owner_profile
-export async function authenticateOwner(email: string, password: string): Promise<OwnerProfile> {
-  const { data, error } = await supabase
-    .from("owner_profile")
-    .select("*")
-    .eq("email", email.trim().toLowerCase())
-    .eq("password", password.trim())
-    .maybeSingle();
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  if (!data) {
-    throw new Error("Invalid email or password. Please try again.");
-  }
-
-  return data as OwnerProfile;
-}

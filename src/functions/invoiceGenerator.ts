@@ -27,9 +27,26 @@ export interface InvoicePDFPayload {
 }
 
 /**
+ * Loads an image from the public folder and returns it as a base64 data URL.
+ */
+async function loadImageAsBase64(imagePath: string): Promise<string> {
+  const response = await fetch(imagePath);
+  if (!response.ok) {
+    throw new Error(`Failed to load image: ${imagePath}`);
+  }
+  const blob = await response.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
  * Generates and triggers browser download of an invoice PDF
  */
-export function generateInvoicePDF(payload: InvoicePDFPayload): void {
+export async function generateInvoicePDF(payload: InvoicePDFPayload): Promise<void> {
   const {
     invoiceNumber,
     invoiceDate,
@@ -54,16 +71,32 @@ export function generateInvoicePDF(payload: InvoicePDFPayload): void {
 
   const doc = new jsPDF();
 
+// Center logo watermark (Gayan AutoCare small logo black.png)
+  try {
+    const logoBase64 = await loadImageAsBase64("/images/logo/small logo black.png");
+    const imgWidth = 53;
+    const imgHeight = 40;
+    const centerX = (doc.internal.pageSize.getWidth() - imgWidth) / 2;
+    const centerY = (doc.internal.pageSize.getHeight() - imgHeight) / 2;
+
+    doc.saveGraphicsState();
+    doc.setGState(new (doc as any).GState({ opacity: 0.1 })); // 0.08 to 0.15 works best for watermarks
+    doc.addImage(logoBase64, "PNG", centerX, centerY, imgWidth, imgHeight);
+    doc.restoreGraphicsState();
+  } catch (err) {
+    console.warn("Could not load logo watermark:", err);
+  }
+
   // Brand Header & Business Details
   doc.setFontSize(22);
   doc.setTextColor(37, 99, 235); // Blue-600
-  doc.text("PREMIER AUTO HUB", 14, 22);
+  doc.text("G+ AUTO CARE", 14, 22);
 
   doc.setFontSize(9);
   doc.setTextColor(100, 116, 139);
   doc.text("Egaloya, Bulathsinhala", 14, 28);
   doc.text("Phone: +94 XX XXX XXXX", 14, 33);
-  doc.text("Email: billing@premierautohub.com", 14, 38);
+  doc.text("Email: billing@gayautocare.com", 14, 38);
 
   // Invoice Meta Information (Right aligned)
   doc.setFontSize(16);
@@ -186,7 +219,7 @@ export function generateInvoicePDF(payload: InvoicePDFPayload): void {
   doc.setFontSize(8);
   doc.setTextColor(148, 163, 184);
   doc.text(
-    "Thank you for choosing Premier Auto Hub! Please reach out if you have any questions regarding this invoice.",
+    "Thank you for choosing Gayan AutoCare! Please reach out if you have any questions regarding this invoice.",
     105,
     285,
     { align: "center" }

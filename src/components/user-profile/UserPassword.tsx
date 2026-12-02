@@ -6,7 +6,10 @@ import { Modal } from "../ui/modal";
 import Button from "../ui/button/Button";
 import Input from "../form/input/InputField";
 import Label from "../form/Label";
-import { getOwnerProfile, updateOwnerProfile, OwnerProfile } from "@/functions/profile";
+import { getOwnerProfile, OwnerProfile } from "@/functions/profile";
+import { createClient } from "@/utils/supabase/client";
+
+const supabase = createClient();
 import { KeyRound, Eye, EyeOff, Loader2, ShieldCheck, Check, X } from "lucide-react";
 
 export default function UserPassword() {
@@ -14,10 +17,10 @@ export default function UserPassword() {
   const [profile, setProfile] = useState<OwnerProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
-  const [showCurrentPassword, setShowCurrentPassword] = useState<boolean>(false);
+  const [showNewPassword, setShowNewPassword] = useState<boolean>(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
 
   // Modal Form Inputs
-  const [currentPasswordInput, setCurrentPasswordInput] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -41,7 +44,6 @@ export default function UserPassword() {
   };
 
   const handleOpenModal = () => {
-    setCurrentPasswordInput("");
     setNewPassword("");
     setConfirmPassword("");
     setErrorMessage(null);
@@ -68,45 +70,32 @@ export default function UserPassword() {
 
   const handlePasswordReset = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!profile) return;
-
     setErrorMessage(null);
 
-    // 1. Verify current password
-    if (currentPasswordInput !== (profile.password || "")) {
-      setErrorMessage("The current password you entered is incorrect.");
-      return;
-    }
-
-    // 2. Validate all rules
+    // 1. Validate all rules
     if (!isPasswordValid) {
       setErrorMessage("Please ensure your new password satisfies all the required criteria.");
       return;
     }
 
-    // 3. Check password confirmation match
+    // 2. Check password confirmation match
     if (newPassword !== confirmPassword) {
       setErrorMessage("New password and confirmation password do not match.");
       return;
     }
 
-    // 4. Prevent setting the same password
-    if (newPassword === profile.password) {
-      setErrorMessage("New password must be different from your current password.");
-      return;
-    }
-
     try {
       setIsSaving(true);
-      const updated = await updateOwnerProfile(profile.id, {
+
+      // Use Supabase Auth to update the password
+      const { error: authError } = await supabase.auth.updateUser({
         password: newPassword.trim(),
       });
 
-      setProfile(updated);
+      if (authError) throw authError;
+
       closeModal();
-      // Notify header to refresh user data
-      window.dispatchEvent(new CustomEvent("profileUpdated"));
-      alert("Password updated successfully!");
+      alert("Password updated successfully! You can now use your new password to sign in.");
     } catch (err: any) {
       setErrorMessage("Failed to update password: " + (err.message || err));
     } finally {
@@ -138,22 +127,11 @@ export default function UserPassword() {
                 </p>
                 <div className="flex items-center gap-3">
                   <span className="font-mono text-sm font-medium tracking-widest text-gray-800 dark:text-white/90">
-                    {showCurrentPassword
-                      ? profile?.password || "••••••••"
-                      : "••••••••••••"}
+                    ••••••••••••
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowCurrentPassword((prev) => !prev)}
-                    className="text-gray-400 transition hover:text-gray-600 dark:hover:text-gray-300"
-                    title={showCurrentPassword ? "Hide password" : "Show password"}
-                  >
-                    {showCurrentPassword ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </button>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    Managed via Supabase Auth — use "Forgot Password" to reset.
+                  </p>
                 </div>
               </div>
 
@@ -200,28 +178,28 @@ export default function UserPassword() {
           <form onSubmit={handlePasswordReset} className="flex flex-col">
             <div className="space-y-4 px-2">
               <div>
-                <Label>Current Password *</Label>
-                <div className="relative">
-                  <Input
-                    type="password"
-                    value={currentPasswordInput}
-                    placeholder="Enter your current password"
-                    onChange={(e) => setCurrentPasswordInput(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div>
                 <Label>New Password *</Label>
                 <div className="relative">
                   <Input
-                    type="password"
+                    type={showNewPassword ? "text" : "password"}
                     value={newPassword}
                     placeholder="Create a new password"
                     onChange={(e) => setNewPassword(e.target.value)}
                     required
+                    minLength={6}
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword((prev) => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                    title={showNewPassword ? "Hide password" : "Show password"}
+                  >
+                    {showNewPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
                 </div>
               </div>
 
@@ -314,12 +292,25 @@ export default function UserPassword() {
                 <Label>Re-confirm New Password *</Label>
                 <div className="relative">
                   <Input
-                    type="password"
+                    type={showConfirmPassword ? "text" : "password"}
                     value={confirmPassword}
                     placeholder="Re-enter new password"
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     required
+                    minLength={6}
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                    title={showConfirmPassword ? "Hide password" : "Show password"}
+                  >
+                    {showConfirmPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
                 </div>
               </div>
             </div>
