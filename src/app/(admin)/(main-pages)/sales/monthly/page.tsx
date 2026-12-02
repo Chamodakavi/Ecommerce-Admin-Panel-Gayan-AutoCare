@@ -223,7 +223,7 @@ export default function MonthlySalesCardsPage() {
             Monthly Performance Breakdown
           </h2>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Click any month card to view and manage pending collections for {selectedYear}.
+            Click any month card to view and manage all invoices for {selectedYear}.
           </p>
         </div>
 
@@ -402,19 +402,18 @@ export default function MonthlySalesCardsPage() {
 
             {/* Invoices List */}
             <div className="mt-4 max-h-[60vh] space-y-3 overflow-y-auto pr-1">
-              {selectedMonthModal.invoices.filter((inv) => inv.payment_status !== "Paid").length === 0 ? (
+              {selectedMonthModal.invoices.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <CheckCircle2 className="h-10 w-10 text-emerald-500" />
+                  <ReceiptText className="h-10 w-10 text-gray-300" />
                   <h4 className="mt-3 text-sm font-semibold text-gray-800 dark:text-gray-200">
-                    All Bills Fully Settled!
+                    No Invoices Found!
                   </h4>
                   <p className="text-xs text-gray-400">
-                    No pending customer dues or partial payments for this month.
+                    No invoices were issued for this month.
                   </p>
                 </div>
               ) : (
                 selectedMonthModal.invoices
-                  .filter((inv) => inv.payment_status !== "Paid")
                   .map((inv) => (
                     <div
                       key={inv.id}
@@ -428,9 +427,11 @@ export default function MonthlySalesCardsPage() {
                           </span>
                           <span
                             className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                              inv.payment_status === "Partial"
-                                ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
-                                : "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
+                              inv.payment_status === "Paid"
+                                ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
+                                : inv.payment_status === "Partial"
+                                  ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
+                                  : "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
                             }`}
                           >
                             {inv.payment_status}
@@ -454,7 +455,7 @@ export default function MonthlySalesCardsPage() {
 
                           {inv.customer_email && (
                             <a
-                              href={`mailto:${inv.customer_email}?subject=Invoice Reminder ${inv.invoice_number}`}
+                              href={`mailto:${inv.customer_email}?subject=Invoice ${inv.invoice_number}`}
                               className="inline-flex items-center gap-1 text-blue-600 hover:underline dark:text-blue-400"
                             >
                               <Mail className="h-3 w-3" />
@@ -470,19 +471,21 @@ export default function MonthlySalesCardsPage() {
                           <div className="text-xs text-gray-400">
                             Total: ${Number(inv.grand_total).toFixed(2)}
                           </div>
-                          <div className="text-sm font-bold text-red-600 dark:text-red-400">
+                          <div className={`text-sm font-bold ${inv.payment_status === 'Paid' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
                             Due: ${Number(inv.remaining_balance).toFixed(2)}
                           </div>
                         </div>
 
-                        <button
-                          onClick={() => handleMarkAsSettled(inv)}
-                          disabled={settlingInvoiceId === inv.id}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                          {settlingInvoiceId === inv.id ? "Settling..." : "Mark Paid"}
-                        </button>
+                        {inv.payment_status !== "Paid" && (
+                          <button
+                            onClick={() => handleMarkAsSettled(inv)}
+                            disabled={settlingInvoiceId === inv.id}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            {settlingInvoiceId === inv.id ? "Settling..." : "Mark Paid"}
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))
