@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { Suspense, useState, useEffect } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -9,9 +9,7 @@ import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 
-const supabase = createClient();
-
-export default function ResetPasswordPage() {
+function ResetPasswordContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -20,39 +18,83 @@ export default function ResetPasswordPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [checkingLink, setCheckingLink] = useState(true);
+  const [invalidLink, setInvalidLink] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  const code = searchParams.get("code") || searchParams.get("access_token");
-
   useEffect(() => {
-    if (!code) {
-      setError("Invalid or expired reset link. Please request a new password reset.");
-    }
-  }, [code]);
+    const supabase = createClient();
+    let mounted = true;
+
+    const verifyRecoverySession = async () => {
+      const code = searchParams.get("code");
+      const hash = typeof window !== "undefined" ? window.location.hash : "";
+      const hasHashToken =
+        hash.includes("access_token=") || hash.includes("type=recovery");
+
+      if (code) {
+        const { error } = await supabase.auth.exchangeCodeForSession(code);
+        if (!mounted) return;
+        if (error) {
+          setInvalidLink(true);
+        }
+        setCheckingLink(false);
+        return;
+      }
+
+      // Check if Supabase already established a session from the URL hash
+      const { data } = await supabase.auth.getSession();
+      if (!mounted) return;
+
+      if (data.session || hasHashToken) {
+        setCheckingLink(false);
+      } else {
+        setInvalidLink(true);
+        setCheckingLink(false);
+      }
+    };
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") {
+        setInvalidLink(false);
+        setCheckingLink(false);
+      }
+    });
+
+    verifyRecoverySession();
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, [searchParams]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setFormError(null);
     setMessage(null);
 
     if (!password || !confirmPassword) {
-      setError("Please enter both password fields.");
+      setFormError("Please enter both password fields.");
       return;
     }
 
     if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+      setFormError("Passwords do not match.");
       return;
     }
 
     if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
+      setFormError("Password must be at least 6 characters.");
       return;
     }
 
     try {
       setLoading(true);
+      const supabase = createClient();
       const { error: updateError } = await supabase.auth.updateUser({
         password: password,
       });
@@ -70,10 +112,26 @@ export default function ResetPasswordPage() {
       }, 2000);
     } catch (err: any) {
       setLoading(false);
-      setError(err.message || "Failed to reset password. Please request a new reset link.");
+      setFormError(
+        err.message || "Failed to reset password. Please request a new reset link."
+      );
     }
   };
-  if (error) {
+
+  if (checkingLink) {
+    return (
+      <div className="flex flex-1 flex-col w-full lg:w-1/2">
+        <div className="mx-auto flex flex-1 w-full max-w-md flex-col justify-center items-center py-20">
+          <Loader2 className="h-8 w-8 animate-spin text-brand-500" />
+          <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">
+            Verifying reset link...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (invalidLink) {
     return (
       <div className="flex flex-1 flex-col w-full lg:w-1/2">
         <div className="mx-auto flex flex-1 w-full max-w-md flex-col justify-center items-center py-20">
@@ -82,7 +140,9 @@ export default function ResetPasswordPage() {
             <h1 className="mb-2 text-xl font-semibold text-gray-800 dark:text-white/90">
               Invalid Reset Link
             </h1>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">{error}</p>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
+              Invalid or expired reset link. Please request a new password reset.
+            </p>
             <Link
               href="/forgot-password"
               className="inline-flex items-center gap-1 text-sm text-brand-500 hover:text-brand-600 dark:text-brand-400"
@@ -115,6 +175,13 @@ export default function ResetPasswordPage() {
             </p>
           </div>
 
+          {formError && (
+            <div className="mb-5 flex items-center gap-2 rounded-xl bg-red-50 p-3 text-xs font-medium text-red-700 dark:bg-red-900/30 dark:text-red-400">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          )}
+
           {message && (
             <div className="mb-5 flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-xs font-medium text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -125,7 +192,9 @@ export default function ResetPasswordPage() {
           <form onSubmit={handleSubmit}>
             <div className="space-y-5">
               <div>
-                <Label>New Password <span className="text-error-500">*</span></Label>
+                <Label>
+                  New Password <span className="text-error-500">*</span>
+                </Label>
                 <div className="relative">
                   <Input
                     type={showPassword ? "text" : "password"}
@@ -150,7 +219,9 @@ export default function ResetPasswordPage() {
               </div>
 
               <div>
-                <Label>Confirm Password <span className="text-error-500">*</span></Label>
+                <Label>
+                  Confirm Password <span className="text-error-500">*</span>
+                </Label>
                 <div className="relative">
                   <Input
                     type={showConfirmPassword ? "text" : "password"}
@@ -193,5 +264,21 @@ export default function ResetPasswordPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function ResetPasswordPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex flex-1 flex-col w-full lg:w-1/2">
+          <div className="mx-auto flex flex-1 w-full max-w-md flex-col justify-center items-center py-20">
+            <Loader2 className="h-8 w-8 animate-spin text-brand-500" />
+          </div>
+        </div>
+      }
+    >
+      <ResetPasswordContent />
+    </Suspense>
   );
 }
