@@ -52,26 +52,42 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
-  // 3. Block co-workers from Sales and Profile routes
+  // 3. Determine account type from database profiles
+  let accountType: "owner" | "coworker" | null = null;
+
   if (user) {
-    try {
-      const { data: profile } = await supabase
-        .from("owner_profile")
-        .select("account_type")
+    // Check owner_profile first (uses 'role' column)
+    const { data: ownerProfile } = await supabase
+      .from("owner_profile")
+      .select("role")
+      .eq("email", user.email)
+      .maybeSingle();
+
+    if (ownerProfile) {
+      accountType = ownerProfile.role?.toLowerCase() === "owner"
+        ? "owner"
+        : "coworker";
+    } else {
+      // If not in owner_profile, check coworkers table
+      const { data: coworkerProfile } = await supabase
+        .from("coworkers")
+        .select("email")
         .eq("email", user.email)
         .maybeSingle();
 
-      const isOwner =
-        profile?.account_type?.toLowerCase() === "owner";
-
-      const isOwnerOnlyRoute =
-        pathname.startsWith("/sales") || pathname.startsWith("/profile");
-
-      if (!isOwner && isOwnerOnlyRoute) {
-        return NextResponse.redirect(new URL("/dashboard", request.url));
+      if (coworkerProfile) {
+        accountType = "coworker";
       }
-    } catch (e) {
-      console.error("Middleware profile check failed:", e);
+    }
+  }
+
+  // 4. Block co-workers from Sales and Profile routes
+  if (accountType === "coworker") {
+    const isOwnerOnlyRoute =
+      pathname.startsWith("/sales") || pathname.startsWith("/profile");
+
+    if (isOwnerOnlyRoute) {
+      return NextResponse.redirect(new URL("/dashboard", request.url));
     }
   }
 

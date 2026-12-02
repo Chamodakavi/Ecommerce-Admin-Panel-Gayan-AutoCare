@@ -93,7 +93,10 @@ export default function ProductNetProfitPage() {
   const [selectedMonthModal, setSelectedMonthModal] = useState<MonthProfitSummary | null>(null);
 
   useEffect(() => {
-    setIsOwner(isCurrentUserOwner());
+    async function loadOwnerStatus() {
+      setIsOwner(await isCurrentUserOwner());
+    }
+    loadOwnerStatus();
   }, []);
 
   useEffect(() => {

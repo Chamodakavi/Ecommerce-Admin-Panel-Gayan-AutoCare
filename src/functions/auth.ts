@@ -94,37 +94,44 @@ export async function authenticateUser(
 
 /**
  * Checks whether the currently signed-in user is a Store Owner.
- * Reads from Supabase Auth session and localStorage/cookie fallback.
+ * Uses Supabase Auth session and looks up the user's profile in the database.
  */
-export function isCurrentUserOwner(): boolean {
+export async function isCurrentUserOwner(): Promise<boolean> {
   if (typeof window === "undefined") return false;
 
   try {
-    // 1. Check localStorage['user_session']
-    const storedSession = localStorage.getItem("user_session");
-    if (storedSession) {
-      const parsed = JSON.parse(storedSession);
-      const isOwnerAccount =
-        parsed?.account_type?.toLowerCase() === "owner";
-      const isOwnerRole = parsed?.role?.toLowerCase()?.includes("owner");
-      if (isOwnerAccount || isOwnerRole) return true;
+    const supabase = createClient();
+
+    // Get the current Supabase Auth session
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+
+    if (!session?.user) return false;
+
+    const userEmail = session.user.email;
+    if (!userEmail) return false;
+
+    // Check owner_profile first (uses 'role' column)
+    const { data: ownerProfile } = await supabase
+      .from("owner_profile")
+      .select("role")
+      .eq("email", userEmail.toLowerCase())
+      .maybeSingle();
+
+    if (ownerProfile) {
+      return ownerProfile.role?.toLowerCase() === "owner";
     }
 
-    // 2. Check document.cookie['user_session']
-    const getCookie = (name: string) => {
-      const match = document.cookie.match(
-        new RegExp("(^| )" + name + "=([^;]+)")
-      );
-      return match ? decodeURIComponent(match[2]) : null;
-    };
+    // Check coworkers table
+    const { data: coworkerProfile } = await supabase
+      .from("coworkers")
+      .select("email")
+      .eq("email", userEmail.toLowerCase())
+      .maybeSingle();
 
-    const cookieSession = getCookie("user_session");
-    if (cookieSession) {
-      const parsedCookie = JSON.parse(cookieSession);
-      const isOwnerAccount =
-        parsedCookie?.account_type?.toLowerCase() === "owner";
-      const isOwnerRole = parsedCookie?.role?.toLowerCase()?.includes("owner");
-      if (isOwnerAccount || isOwnerRole) return true;
+    if (coworkerProfile) {
+      return false;
     }
 
     return false;

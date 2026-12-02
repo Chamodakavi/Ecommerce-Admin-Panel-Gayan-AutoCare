@@ -41,7 +41,10 @@ export default function BilledInvoicesPage() {
   useEffect(() => {
     fetchInvoices();
     fetchProductDirectory();
-    setIsOwner(isCurrentUserOwner());
+    async function loadOwnerStatus() {
+      setIsOwner(await isCurrentUserOwner());
+    }
+    loadOwnerStatus();
   }, []);
 
   const fetchInvoices = async () => {
