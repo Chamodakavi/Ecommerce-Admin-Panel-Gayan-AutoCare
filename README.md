@@ -1,6 +1,6 @@
-# Premier Auto Hub — Management Portal
+# Gayan AutoCare — Management Portal
 
-A full-stack administrative operations and team management platform built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, and **Supabase**. The platform features dual-role access control (Store Owner vs. Co-Workers), inventory tracking, order status workflows, invoicing, and an automated database keep-alive worker.
+A full-stack administrative operations and team management platform built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, and **Supabase**. The platform features dual-role access control (Store Owner vs. Co-Workers), inventory tracking, order status workflows, comprehensive sales analytics (daily, monthly, product net profit), invoice generation, and an automated database keep-alive worker.
 
 ## Features
 
